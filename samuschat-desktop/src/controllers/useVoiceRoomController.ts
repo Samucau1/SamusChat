@@ -4,7 +4,7 @@ import { useScreenFeedback } from './useScreenFeedback';
 import type { ScreenPreferences } from './useScreenPreferences';
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, ApiRepository, type CallSession, type VoiceRoom } from '../models/apiRepository';
-import { constrainScreen, constrainSender, captureScreen, screenShareError, preferEfficientEncoder } from '../models/screenShare';
+import { constrainScreen, constrainSender, captureScreen, screenAudioWarning, screenShareError, preferEfficientEncoder } from '../models/screenShare';
 import { gathered } from './useCallController';
 
 interface Peer { connection: RTCPeerConnection; sender: RTCRtpSender; stream: MediaStream; control?: RTCDataChannel; sharing: boolean; email: string; signaling: boolean; failed: boolean; disconnectedAt: number; }
@@ -205,7 +205,7 @@ export function useVoiceRoomController(api: ApiRepository, email: string, onErro
       }
       try {
         const sending = await audio.current?.startCapture(captured);
-        if (active.current && epoch.current === generation) setAudioNotice(sending ? 'Áudio da transmissão ativado' : 'Esta fonte veio sem áudio. No seletor, marque Compartilhar áudio ou escolha uma aba com som.');
+        if (active.current && epoch.current === generation) setAudioNotice(screenAudioWarning(captured) ?? (sending ? 'Áudio da transmissão ativado' : 'Esta fonte veio sem áudio. No seletor, marque Compartilhar áudio ou escolha uma aba com som.'));
       } catch { if (active.current) setAudioNotice('Não foi possível enviar o áudio da tela. Pare e selecione outra fonte com áudio.'); }
       if (!active.current || epoch.current !== generation || screen.current !== captured) return;
       track.onended = () => { if (screen.current?.getVideoTracks()[0] === track) void stopSharing(); };

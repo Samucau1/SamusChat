@@ -76,6 +76,18 @@ Validação automatizada em Edge/Chromium com emulação de tamanho e toque: lar
 
 Antes do aceite em produção, conferir em Android e iPhone reais: navegação por toque e leitor de tela, zoom, teclado, rotação, permissões de câmera/microfone, áudio recebido, transmissão recebida em chamada e canal e retorno da visualização ampliada. Usar a URL HTTPS; abrir o endereço HTTP de uma máquina da rede local não equivale a `localhost` do próprio telefone. As alterações estão locais e ainda não foram publicadas no Render.
 
+## Exclusão do áudio do próprio SamusChat na transmissão web — 28/11/2026
+
+O usuário relatou uma sessão de algumas horas entre estados diferentes, com conversa e transmissão de vídeo funcionando, mas com a voz do interlocutor voltando pelo áudio do sistema do transmissor. Esse relato é uma evidência de uso, sem medição instrumentada da transmissão de vídeo nessa sessão.
+
+A captura web agora solicita `restrictOwnAudio: true`, mantendo `systemAudio: include`, `windowAudio: system` e a reprodução local. Antes de disponibilizar o áudio ao transporte, verifica `getSettings().restrictOwnAudio`; quando necessário e suportado, tenta aplicar a restrição obrigatória na faixa já capturada. Se a exclusão não for confirmada em todas as faixas de áudio, encerra e remove essas faixas, mantém o vídeo e informa que o áudio do sistema foi desativado. O microfone da conversa é independente. A regra é compartilhada por chamadas individuais e salas.
+
+A exclusão oferecida pela API é do áudio produzido pelo documento/aba que iniciou a captura, incluindo vozes e transmissões reproduzidas nessa aba. Não é um filtro de todo o navegador nem de todas as abas do mesmo site. A disponibilidade de áudio do sistema continua dependendo do navegador, sistema operacional, fonte selecionada e consentimento. O Android já usa `excludeUid(Process.myUid())` na captura nativa; não foi alterado nesta correção. Referências: [restrição de áudio próprio na especificação](https://www.w3.org/TR/screen-capture/#dom-mediatrackconstraintset-restrictownaudio), [suporte anunciado no Chrome 141](https://developer.chrome.com/release-notes/141#support_restrictownaudio).
+
+Validação local: `npm run build` aprovado; `npx playwright test tests/screen-policy.spec.ts tests/device-audio.spec.ts` com 17 testes aprovados. A cobertura inclui exclusão confirmada, aplicação obrigatória posterior à seleção, recurso ausente, restrição ignorada/recusada, mistura de faixas protegidas e desprotegidas e fonte somente com vídeo. Também verifica que a seleção começa dentro do gesto original e que o transporte não envia a fonte cujo áudio foi bloqueado. O teste de loopback de áudio sintético continuou aprovado. Os comandos precisaram executar fora do sandbox porque o esbuild não conseguiu resolver os diretórios ancestrais sob a restrição de acesso.
+
+O aceite acústico deve usar duas pessoas com fones, primeiro em chamada individual e depois em sala: transmitir tela inteira com áudio, reproduzir um vídeo em outro aplicativo/aba e confirmar que o receptor ouve o vídeo e não ouve sua própria voz retornando. Repetir compartilhando janela, com transmissões simultâneas e após parar/reiniciar a captura. Em navegador sem confirmação de exclusão, conferir o aviso, vídeo ativo e conversa preservada, sem envio do áudio do sistema. Os testes automatizados simulam a confirmação e a recusa da restrição; não substituem esse aceite real nem demonstram que o navegador filtrou corretamente o som. A alteração precisa ser publicada para atingir a versão hospedada.
+
 ## Evidencias locais
 
 - `logs/media-study-postman.json` e `logs/media-study-postman.log`: 34 requisicoes/73 verificacoes.

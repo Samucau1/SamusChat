@@ -1,6 +1,76 @@
 import { test, expect } from '@playwright/test';
 import { constrainScreen, constrainSender, screenCaptureOptions, screenProfile, lowerScreenProfile, screenMetrics, screenUnderPressure, encoderSample } from '../src/models/screenShare';
 
+for (const mode of ['protected', 'applied', 'unsupported', 'ignored', 'rejected', 'mixed', 'video-only'] as const) {
+  test(`captura exclui o próprio áudio antes do envio: ${mode}`, async ({ page }) => {
+    await page.goto('/');
+    const result = await page.evaluate(async mode => {
+      const { captureScreen, screenProfile, screenAudioWarning } = await import('/src/models/screenShare.ts');
+      const { DeviceAudioTransport } = await import('/src/models/deviceAudio.ts');
+      const context = new AudioContext();
+      const source = context.createOscillator(), destination = context.createMediaStreamDestination();
+      source.connect(destination); source.start();
+      // Separate microphone must remain live when unsafe system audio is stopped.
+      const microphone = context.createMediaStreamDestination().stream.getAudioTracks()[0];
+      const canvas = document.createElement('canvas');
+      const video = canvas.captureStream(30).getVideoTracks()[0];
+      const audio = destination.stream.getAudioTracks()[0];
+      const tracks = mode === 'video-only' ? [] : [audio];
+      if (mode === 'mixed') tracks.push(audio.clone());
+      let applied = 0;
+      for (const [index, track] of tracks.entries()) {
+        let restricted = mode === 'protected' || mode === 'mixed' && index === 0;
+        Object.defineProperty(track, 'getSettings', { value: () => ({ restrictOwnAudio: restricted }) });
+        Object.defineProperty(track, 'applyConstraints', { value: async (constraints: any) => {
+          if (constraints.restrictOwnAudio?.exact !== true) throw new Error('Exclusion must be mandatory');
+          applied++;
+          if (mode === 'rejected') throw new DOMException('Unsupported', 'OverconstrainedError');
+          if (mode === 'applied') restricted = true;
+        } });
+      }
+      const original = new MediaStream([video, ...tracks]);
+      let pickerCalled = false, ownAudioRequested = false, systemAudioRequested = false;
+      Object.defineProperty(navigator.mediaDevices, 'getSupportedConstraints', { value: () => ({ restrictOwnAudio: mode !== 'unsupported' }) });
+      Object.defineProperty(navigator.mediaDevices, 'getDisplayMedia', { value: (options: any) => {
+        pickerCalled = true;
+        ownAudioRequested = options.audio.restrictOwnAudio === true;
+        systemAudioRequested = options.systemAudio === 'include' && options.windowAudio === 'system' && options.audio.suppressLocalAudioPlayback === false;
+        return Promise.resolve(original);
+      } });
+      try {
+        const pending = captureScreen(screenProfile());
+        const pickerInGesture = pickerCalled;
+        const stream = await pending;
+        const transport = new DeviceAudioTransport(() => {});
+        const unsafeAudioCanSend = stream.getAudioTracks().length ? null : await transport.startCapture(stream);
+        transport.close();
+        return { pickerInGesture, ownAudioRequested, systemAudioRequested, applied,
+          audioCount: stream.getAudioTracks().length, audioStates: tracks.map(track => track.readyState),
+          videoState: video.readyState, microphoneState: microphone.readyState,
+          warning: screenAudioWarning(stream), unsafeAudioCanSend };
+      } finally {
+        [video, audio, microphone, ...tracks].forEach(track => track.stop());
+        source.stop(); await context.close();
+      }
+    }, mode);
+    expect(result.pickerInGesture).toBe(true);
+    expect(result.ownAudioRequested).toBe(true);
+    expect(result.systemAudioRequested).toBe(true);
+    expect(result.videoState).toBe('live');
+    expect(result.microphoneState).toBe('live');
+    const protectedAudio = mode === 'protected' || mode === 'applied';
+    expect(result.audioCount).toBe(protectedAudio ? 1 : 0);
+    if (protectedAudio || mode === 'video-only') expect(result.warning).toBeUndefined();
+    else {
+      expect(result.warning).toContain('exclusão do som do SamusChat');
+      expect(result.audioStates.every(state => state === 'ended')).toBe(true);
+      expect(result.unsafeAudioCanSend).toBe(false);
+    }
+    if (mode === 'protected' || mode === 'unsupported' || mode === 'video-only') expect(result.applied).toBe(0);
+    else expect(result.applied).toBe(1);
+  });
+}
+
 test('PC solicita 900p, exige captura a 30 fps e mantém bitrate por conexão', async () => {
   let constraints: MediaTrackConstraints | undefined;
   let applied: RTCRtpSendParameters | undefined;
@@ -8,7 +78,7 @@ test('PC solicita 900p, exige captura a 30 fps e mantém bitrate por conexão', 
   const sender = { track, getParameters: () => ({ encodings: [{}], transactionId: 'transaction' }), setParameters: async (value: RTCRtpSendParameters) => { applied = value; } } as unknown as RTCRtpSender;
   const options = screenCaptureOptions() as DisplayMediaStreamOptions & { windowAudio: string; selfBrowserSurface: string };
   expect(options.video).toEqual({ width: { ideal: 1600 }, height: { ideal: 900 }, frameRate: { ideal: 30 } });
-  expect(options.audio).toMatchObject({ echoCancellation: false, noiseSuppression: false, autoGainControl: false, suppressLocalAudioPlayback: false });
+  expect(options.audio).toMatchObject({ restrictOwnAudio: true, echoCancellation: false, noiseSuppression: false, autoGainControl: false, suppressLocalAudioPlayback: false });
   expect(options.systemAudio).toBe('include');
   expect(options.windowAudio).toBe('system');
   expect(options.selfBrowserSurface).toBe('include');

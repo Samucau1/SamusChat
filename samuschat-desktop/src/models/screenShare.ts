@@ -18,7 +18,8 @@ export function lowerScreenProfile(profile: ScreenProfile): ScreenProfile | null
 export function screenCaptureOptions(profile: ScreenProfile = desktopScreenProfile): DisplayMediaStreamOptions {
   // getDisplayMedia disallows mandatory min/exact constraints in the picker.
   return { video: { width: { ideal: profile.width }, height: { ideal: profile.height }, frameRate: { ideal: profile.frameRate } },
-    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, suppressLocalAudioPlayback: false },
+    // Exclude this document's voices and received streams, keeping other system audio.
+    audio: { restrictOwnAudio: true, echoCancellation: false, noiseSuppression: false, autoGainControl: false, suppressLocalAudioPlayback: false },
     systemAudio: 'include', windowAudio: 'system', selfBrowserSurface: 'include' } as DisplayMediaStreamOptions;
 }
 
@@ -56,11 +57,43 @@ export async function constrainSender(sender: RTCRtpSender, profile: ScreenProfi
   }
 }
 
+const screenAudioWarnings = new WeakMap<MediaStream, string>();
+export function screenAudioWarning(stream: MediaStream): string | undefined {
+  return screenAudioWarnings.get(stream);
+}
+
+async function excludeOwnScreenAudio(stream: MediaStream): Promise<void> {
+  const tracks = stream.getAudioTracks();
+  if (!tracks.length) return;
+  const supported = navigator.mediaDevices.getSupportedConstraints() as MediaTrackSupportedConstraints & { restrictOwnAudio?: boolean };
+  let excluded = true;
+  for (const track of tracks) {
+    const restricted = () => (track.getSettings() as MediaTrackSettings & { restrictOwnAudio?: boolean }).restrictOwnAudio === true;
+    try {
+      if (!restricted() && supported.restrictOwnAudio) {
+        // Mandatory constraints are only allowed after the source picker.
+        await track.applyConstraints({ restrictOwnAudio: { exact: true } } as MediaTrackConstraints);
+      }
+      if (restricted()) continue;
+    } catch { /* Never send system audio with unconfirmed own-audio exclusion. */ }
+    excluded = false;
+  }
+  if (!excluded) {
+    // Treat captured audio as one source: never send a partially protected mix.
+    for (const track of tracks) { track.stop(); stream.removeTrack(track); }
+    screenAudioWarnings.set(stream, 'Áudio do sistema desativado: o navegador não confirmou a exclusão do som do SamusChat. A tela continua sendo transmitida e a conversa continua pelo microfone.');
+  }
+}
+
 export function captureScreen(profile: ScreenProfile): Promise<MediaStream> {
   const support = screenCaptureSupport();
   if (!support.supported) throw new Error(support.message);
   // Invoke the picker directly within the click gesture, before any await.
-  return navigator.mediaDevices.getDisplayMedia(screenCaptureOptions(profile));
+  return navigator.mediaDevices.getDisplayMedia(screenCaptureOptions(profile)).then(async stream => {
+    try { await excludeOwnScreenAudio(stream); }
+    catch (error) { stream.getTracks().forEach(track => track.stop()); throw error; }
+    return stream;
+  });
 }
 
 export function screenShareError(problem: unknown): unknown {

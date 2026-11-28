@@ -6,7 +6,7 @@ import { useScreenFeedback } from './useScreenFeedback';
 import type { ScreenPreferences } from './useScreenPreferences';
 import { useEffect, useRef, useState } from 'react';
 import { ApiError, ApiRepository, type CallSession } from '../models/apiRepository';
-import { constrainScreen, constrainSender, captureScreen, screenShareError, preferEfficientEncoder } from '../models/screenShare';
+import { constrainScreen, constrainSender, captureScreen, screenAudioWarning, screenShareError, preferEfficientEncoder } from '../models/screenShare';
 
 const terminal = (state: string) => ['ENDED', 'DECLINED', 'EXPIRED'].includes(state);
 export async function gathered(peer: RTCPeerConnection) {
@@ -284,7 +284,7 @@ export function useCallController(api: ApiRepository, email: string, onError: (e
       screen.current = stream;
       try {
         const sending = await audio.current?.startCapture(stream);
-        if (alive.current && generation.current === currentGeneration) setAudioNotice(sending ? 'Áudio da transmissão ativado' : 'Esta fonte veio sem áudio. No seletor, marque Compartilhar áudio ou escolha uma aba com som.');
+        if (alive.current && generation.current === currentGeneration) setAudioNotice(screenAudioWarning(stream) ?? (sending ? 'Áudio da transmissão ativado' : 'Esta fonte veio sem áudio. No seletor, marque Compartilhar áudio ou escolha uma aba com som.'));
       } catch { if (alive.current) setAudioNotice('Não foi possível enviar o áudio da tela. Pare e selecione outra fonte com áudio.'); }
       if (!alive.current || generation.current !== currentGeneration || screen.current !== stream) return;
       track.onended = () => { if (screen.current === stream) void stopSharing(); };
