@@ -1,3 +1,4 @@
+import { pttEnabled, usePushToTalk } from './usePushToTalk';
 import { DeviceAudioTransport, screenAudioChannelOptions } from '../models/deviceAudio';
 import { captureMicrophone, rememberMicrophone } from '../models/microphone';
 import { useScreenFeedback } from './useScreenFeedback';
@@ -39,6 +40,7 @@ export function useVoiceRoomController(api: ApiRepository, email: string, onErro
   const [audioNotice, setAudioNotice] = useState('');
   const [reconnecting, setReconnecting] = useState(false);
   const [microphoneStream, setMicrophoneStream] = useState<MediaStream | null>(null);
+  const talkKey = usePushToTalk(microphone, microphoneStream, setMuted);
   const refreshIceAt = useRef(0);
   const ice = useRef<RTCIceServer[]>([]);
   const epoch = useRef(0);
@@ -240,6 +242,7 @@ export function useVoiceRoomController(api: ApiRepository, email: string, onErro
       captured = await captureMicrophone();
       const config = await api.ice();
       if (!active.current || epoch.current !== generation) { captured.getTracks().forEach(track => track.stop()); return; }
+      if (pttEnabled()) { captured.getAudioTracks()[0].enabled = false; setMuted(true); }
       microphone.current = captured; setMicrophoneStream(captured); ice.current = config; refreshIceAt.current = Date.now() + 45 * 60000;
       const canvas = document.createElement('canvas'); canvas.width = 16; canvas.height = 9; canvas.getContext('2d')?.fillRect(0, 0, 16, 9);
       blank.current = canvas.captureStream(1); blank.current.getVideoTracks()[0].enabled = false;
@@ -250,7 +253,7 @@ export function useVoiceRoomController(api: ApiRepository, email: string, onErro
     } catch (problem) { captured?.getTracks().forEach(track => track.stop()); await leave(); if (active.current) errorRef.current(problem); }
     finally { working.current = false; if (active.current) setBusy(false); }
   }
-  function toggleMute() { const track = microphone.current?.getAudioTracks()[0]; if (track) { track.enabled = !track.enabled; setMuted(!track.enabled); } }
+  function toggleMute() { if (pttEnabled()) return; const track = microphone.current?.getAudioTracks()[0]; if (track) { track.enabled = !track.enabled; setMuted(!track.enabled); } }
   async function stopCamera() {
     const previous = camera.current; camera.current = null;
     previous?.getTracks().forEach(track => track.stop());
@@ -345,7 +348,7 @@ export function useVoiceRoomController(api: ApiRepository, email: string, onErro
     if (!previous) { rememberMicrophone(id); return; }
     const next = await captureMicrophone(id);
     if (generation !== epoch.current || microphone.current !== previous) { next.getTracks().forEach(track => track.stop()); return; }
-    const track = next.getAudioTracks()[0]; track.enabled = previous.getAudioTracks()[0].enabled;
+    const track = next.getAudioTracks()[0]; track.enabled = !pttEnabled() && previous.getAudioTracks()[0].enabled;
     const changed: RTCRtpSender[] = [];
     try {
       for (const peer of peers.current.values()) {
@@ -360,7 +363,7 @@ export function useVoiceRoomController(api: ApiRepository, email: string, onErro
     microphone.current = next; setMicrophoneStream(next); rememberMicrophone(id); previous.getTracks().forEach(track => track.stop());
   }
   const activateAudio = () => { void audio.current?.activate().catch(() => setAudioBlocked(true)); };
-  return { cameraEnabled, cameraStarting, cameraPreview, cameraDevices, cameraDeviceId, videoNotice, toggleCamera, changeCamera, reconnecting, microphoneStream, changeMicrophone, audioBlocked, audioNotice, activateAudio, feedback, screenStarting, room, busy, muted, sharing, remote, preview: previewVisible ? preview : null, previewVisible, setPreviewVisible, join, leave, toggleMute, share };
+  return { talkKey, cameraEnabled, cameraStarting, cameraPreview, cameraDevices, cameraDeviceId, videoNotice, toggleCamera, changeCamera, reconnecting, microphoneStream, changeMicrophone, audioBlocked, audioNotice, activateAudio, feedback, screenStarting, room, busy, muted, sharing, remote, preview: previewVisible ? preview : null, previewVisible, setPreviewVisible, join, leave, toggleMute, share };
 }
 export type VoiceRoomController = ReturnType<typeof useVoiceRoomController>;
 import { configureScreenReceiver } from '../models/screenReceiver';

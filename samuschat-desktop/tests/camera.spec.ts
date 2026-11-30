@@ -212,3 +212,37 @@ test('alternar tela e câmera mantém a conexão e atualiza o tipo de vídeo rem
   expect(await page.evaluate(() => (window as any).cameraProbe.controllers.pc.status)).toBe('Em chamada');
   expect(await page.evaluate(() => (window as any).cameraProbe.errors)).toEqual([]);
 });
+
+test('atalho de voz configurável controla a faixa de microfone', async ({ page }) => {
+  await connectCall(page);
+  await page.evaluate(async () => {
+    const reactPath = '/node_modules/.vite/deps/react.js', domPath = '/node_modules/.vite/deps/react-dom_client.js';
+    const settingsPath = '/src/views/MicrophoneSettings.tsx';
+    const react = await import(reactPath), dom = await import(domPath);
+    const { MicrophoneSettings } = await import(settingsPath);
+    const host = document.createElement('aside');
+    host.style.cssText = 'position:fixed;top:0;left:0;z-index:11000';
+    document.body.append(host);
+    (dom.default ?? dom).createRoot(host).render((react.default ?? react).createElement(MicrophoneSettings, {
+      stream: (window as any).cameraProbe.controllers.pc.microphoneStream, change: async () => {}
+    }));
+  });
+  const mic = () => page.evaluate(() => (window as any).cameraProbe.controllers.pc.microphoneStream.getAudioTracks()[0].enabled);
+  await page.getByRole('button', { name: 'Microfone', exact: true }).click();
+  await page.getByLabel('Usar atalho de voz').check();
+  await page.getByRole('button', { name: 'Alterar atalho' }).click();
+  await page.keyboard.press('Shift+KeyB');
+  await page.getByRole('button', { name: 'Concluído' }).click();
+  await expect.poll(mic).toBe(false);
+  await page.keyboard.down('Shift'); await page.keyboard.down('KeyB');
+  await expect.poll(mic).toBe(true);
+  await page.keyboard.up('KeyB'); await expect.poll(mic).toBe(false);
+  await page.keyboard.down('KeyB'); await expect.poll(mic).toBe(true);
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await expect.poll(mic).toBe(false);
+  await page.keyboard.up('KeyB'); await page.keyboard.up('Shift');
+  await page.evaluate(() => { const box = document.createElement('textarea'); document.body.append(box); box.focus(); });
+  await page.keyboard.down('Shift'); await page.keyboard.down('KeyB');
+  expect(await mic()).toBe(false);
+  await page.keyboard.up('KeyB'); await page.keyboard.up('Shift');
+});

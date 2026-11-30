@@ -1,3 +1,4 @@
+import { pttEnabled, usePushToTalk } from './usePushToTalk';
 import { DeviceAudioTransport, screenAudioChannelOptions } from '../models/deviceAudio';
 import { applyRemoteAnswer } from '../models/remoteAnswer';
 import { configureScreenReceiver } from '../models/screenReceiver';
@@ -52,6 +53,7 @@ export function useCallController(api: ApiRepository, email: string, onError: (e
   const [audioBlocked, setAudioBlocked] = useState(false);
   const [audioNotice, setAudioNotice] = useState('');
   const [microphoneStream, setMicrophoneStream] = useState<MediaStream | null>(null);
+  const talkKey = usePushToTalk(microphone, microphoneStream, setMuted);
   const control = useRef<RTCDataChannel | null>(null);
   const alive = useRef(true);
   const generation = useRef(0);
@@ -94,6 +96,7 @@ export function useCallController(api: ApiRepository, email: string, onError: (e
     void audio.current.activate().catch(() => setAudioBlocked(true));
     const stream = await captureMicrophone();
     if (!alive.current || currentGeneration !== generation.current) { stream.getTracks().forEach(track => track.stop()); throw new Error('Chamada encerrada.'); }
+    if (pttEnabled()) { stream.getAudioTracks()[0].enabled = false; setMuted(true); }
     microphone.current = stream; setMicrophoneStream(stream);
     const iceServers = await api.ice();
     if (!alive.current || currentGeneration !== generation.current) throw new Error('Chamada encerrada.');
@@ -201,7 +204,7 @@ export function useCallController(api: ApiRepository, email: string, onError: (e
     const id = ref.current?.id; cleanup(); update(null);
     if (id) try { await api.callAction(id, decline ? 'decline' : 'end'); } catch (problem) { errorRef.current(problem); }
   }
-  function toggleMute() { const track = microphone.current?.getAudioTracks()[0]; if (track) { track.enabled = !track.enabled; setMuted(!track.enabled); } }
+  function toggleMute() { if (pttEnabled()) return; const track = microphone.current?.getAudioTracks()[0]; if (track) { track.enabled = !track.enabled; setMuted(!track.enabled); } }
   async function stopCamera() {
     const stream = camera.current;
     camera.current = null;
@@ -302,13 +305,13 @@ export function useCallController(api: ApiRepository, email: string, onError: (e
     if (!previous || !sender) { rememberMicrophone(id); return; }
     const next = await captureMicrophone(id);
     if (generation.current !== currentGeneration || microphone.current !== previous) { next.getTracks().forEach(track => track.stop()); return; }
-    next.getAudioTracks()[0].enabled = previous.getAudioTracks()[0].enabled;
+    next.getAudioTracks()[0].enabled = !pttEnabled() && previous.getAudioTracks()[0].enabled;
     try { await sender.replaceTrack(next.getAudioTracks()[0]); }
     catch (problem) { next.getTracks().forEach(track => track.stop()); throw problem; }
     if (generation.current !== currentGeneration) { next.getTracks().forEach(track => track.stop()); return; }
     microphone.current = next; setMicrophoneStream(next); rememberMicrophone(id); previous.getTracks().forEach(track => track.stop());
   }
   const activateAudio = () => { void audio.current?.activate().catch(() => setAudioBlocked(true)); };
-  return { cameraEnabled, cameraStarting, cameraPreview, remoteCamera, toggleCamera, microphoneStream, changeMicrophone, audioBlocked, audioNotice, activateAudio, feedback, screenStarting, call, status, muted, sharing, remoteSharing, remote, preview: previewVisible ? preview : null, previewVisible, setPreviewVisible, busy, invite, accept, end, toggleMute, share };
+  return { talkKey, cameraEnabled, cameraStarting, cameraPreview, remoteCamera, toggleCamera, microphoneStream, changeMicrophone, audioBlocked, audioNotice, activateAudio, feedback, screenStarting, call, status, muted, sharing, remoteSharing, remote, preview: previewVisible ? preview : null, previewVisible, setPreviewVisible, busy, invite, accept, end, toggleMute, share };
 }
 export type CallController = ReturnType<typeof useCallController>;
