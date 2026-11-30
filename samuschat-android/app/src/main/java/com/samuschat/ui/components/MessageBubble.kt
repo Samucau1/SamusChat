@@ -38,8 +38,10 @@ fun MessageBubble(message: Message, isOwnMessage: Boolean) {
             message.attachmentUrl?.let { path ->
                 val url = attachmentUrl(Constants.BASE_URL, path)
                 if (url != null && (url.startsWith("https://") || url.startsWith("http://"))) {
-                    if (message.attachmentType == "IMAGE" && isProtectedAttachment(Constants.BASE_URL, url) && session != null) AsyncImage(ImageRequest.Builder(context).data(url).addHeader("Authorization", "Bearer ${session!!.token}").build(), "Imagem enviada por ${message.senderUsername}",
-                        Modifier.padding(top = 8.dp).sizeIn(maxWidth = 280.dp, maxHeight = 220.dp))
+                    val extension = url.substringAfterLast('.').lowercase()
+                    if (extension in setOf("jpg","jpeg","png","gif","webp","mp4","webm","3gp") && isProtectedAttachment(Constants.BASE_URL, url)) {
+                        session?.let { key(url, it.token) { AttachmentPreview(url, message.attachmentName) } }
+                    } else {
                     TextButton(enabled = !downloading, onClick = { scope.launch {
                         downloading = true; error = null
                         try { openProtectedAttachment(context, url) }
@@ -47,6 +49,7 @@ fun MessageBubble(message: Message, isOwnMessage: Boolean) {
                         catch (_: Exception) { error = "Não foi possível abrir este anexo." }
                         finally { downloading = false }
                     } }) { Text(if (downloading) "Baixando…" else "Abrir anexo") }
+                    }
                     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 }
             }

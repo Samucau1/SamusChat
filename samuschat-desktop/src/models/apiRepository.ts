@@ -6,7 +6,7 @@ export interface Contact { email: string; username: string; avatarUrl?: string }
 export type MemberRole = 'ADMIN' | 'MOD' | 'USER';
 export interface Member { id: number; userEmail: string; username: string; avatarUrl?: string; role: MemberRole; joinedAt: string }
 export interface VoiceRoom { channelId: number; participants: Contact[]; sessions: CallSession[]; capacity: number }
-export interface ApiMessage { recipientEmail?: string; id: number; content: string | null; senderEmail: string; senderUsername: string; senderAvatarUrl?: string; createdAt: string; attachmentUrl?: string; attachmentType?: string; type?: string }
+export interface ApiMessage { recipientEmail?: string; id: number; content: string | null; senderEmail: string; senderUsername: string; senderAvatarUrl?: string; createdAt: string; attachmentUrl?: string; attachmentType?: string; attachmentName?: string; type?: string }
 export interface CallSession { id: string; caller: string; callee: string; state: string; offer: string | null; answer: string | null; channelId: number | null }
 export class ApiError extends Error { constructor(message: string, public status: number) { super(message); } }
 export class ApiRepository {

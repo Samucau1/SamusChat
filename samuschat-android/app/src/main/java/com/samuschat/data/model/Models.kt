@@ -10,7 +10,7 @@ data class Channel(val id: Long, val name: String, val type: String, val created
 data class ServerJoinRequest(val code: String)
 data class ServerRequest(val name: String, val description: String?)
 data class ChannelRequest(val name: String, val type: String)
-data class Message(val id: Long, val content: String?, val senderEmail: String, val senderUsername: String, val channelId: Long, val attachmentUrl: String?, val attachmentType: String?, val createdAt: String, val type: String? = null, val senderAvatarUrl: String? = null)
+data class Message(val id: Long, val content: String?, val senderEmail: String, val senderUsername: String, val channelId: Long, val attachmentUrl: String?, val attachmentType: String?, val createdAt: String, val type: String? = null, val senderAvatarUrl: String? = null, val attachmentName: String? = null)
 data class MessageRequest(val content: String)
 data class DirectUnread(val senderEmail: String, val count: Long, val lastId: Long)
 
