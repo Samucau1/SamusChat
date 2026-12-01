@@ -21,6 +21,7 @@ public class Message {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+    private LocalDateTime editedAt;
 
     // Content can be null when the message only contains an attachment.
     @Column(length = 2000)

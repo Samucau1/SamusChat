@@ -142,6 +142,23 @@ public class MessageService {
         deleteMessage(email, messageId);
     }
 
+    @Transactional
+    public MessageResponse edit(String email, Long channelId, Long id, String content) {
+        permissionService.requireMember(findChannel(channelId).getServer().getId(), email);
+        var message = messageRepository.lockForEdit(id)
+                .filter(m -> channelId.equals(m.getChannel().getId()) && email.equals(m.getSenderEmail()))
+                .orElseThrow(() -> new org.springframework.security.access.AccessDeniedException("Edição não permitida"));
+        validateMessageContent(content);
+        if (!content.trim().equals(message.getContent())) {
+            message.setContent(content.trim());
+            message.setEditedAt(java.time.LocalDateTime.now());
+            var response = messageMapper.toResponse(message);
+            events.publishEvent(new MessageCreatedEvent(response));
+            return response;
+        }
+        return messageMapper.toResponse(message);
+    }
+
     private void validateMessageContent(String content) {
         if (content == null || content.isBlank()) {
             throw new RuntimeException("Mensagem nao pode estar vazia");

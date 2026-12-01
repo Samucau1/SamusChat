@@ -5,8 +5,11 @@ export interface ApiServer { id: number; inviteCode?: string; myRole?: MemberRol
 export interface Contact { email: string; username: string; avatarUrl?: string }
 export type MemberRole = 'ADMIN' | 'MOD' | 'USER';
 export interface Member { id: number; userEmail: string; username: string; avatarUrl?: string; role: MemberRole; joinedAt: string }
-export interface VoiceRoom { channelId: number; participants: Contact[]; sessions: CallSession[]; capacity: number }
-export interface ApiMessage { recipientEmail?: string; id: number; content: string | null; senderEmail: string; senderUsername: string; senderAvatarUrl?: string; createdAt: string; attachmentUrl?: string; attachmentType?: string; attachmentName?: string; type?: string }
+export interface VoiceMediaState { muted: boolean; cameraEnabled: boolean; sharing: boolean }
+export interface VoiceParticipant extends Contact { muted?: boolean | null; cameraEnabled?: boolean | null; sharing?: boolean | null }
+export interface VoiceRoom { channelId: number; participants: VoiceParticipant[]; sessions: CallSession[]; capacity: number }
+export interface VoicePresence { channelId: number; participants: VoiceParticipant[] }
+export interface ApiMessage { editedAt?: string | null; recipientEmail?: string; id: number; content: string | null; senderEmail: string; senderUsername: string; senderAvatarUrl?: string; createdAt: string; attachmentUrl?: string; attachmentType?: string; attachmentName?: string; type?: string }
 export interface CallSession { id: string; caller: string; callee: string; state: string; offer: string | null; answer: string | null; channelId: number | null }
 export class ApiError extends Error { constructor(message: string, public status: number) { super(message); } }
 export class ApiRepository {
@@ -95,6 +98,7 @@ export class ApiRepository {
   servers() { return this.request<ApiServer[]>('/api/servers'); }
   server(id: number) { return this.request<ApiServer>(`/api/servers/${id}`); }
   members(id: number) { return this.request<Member[]>(`/api/servers/${id}/members`); }
+  voicePresence(id: number, signal?: AbortSignal) { return this.request<VoicePresence[]>(`/api/servers/${id}/voice-presence`, { signal }); }
   updateRole(id: number, userEmail: string, role: MemberRole) { return this.request<Member>(`/api/servers/${id}/members/role`, { method: 'PUT', body: JSON.stringify({ userEmail, role }) }); }
   removeMember(id: number, email: string) { return this.request<void>(`/api/servers/${id}/members/${encodeURIComponent(email)}`, { method: 'DELETE' }); }
   contacts() { return this.request<Contact[]>('/api/calls/contacts'); }
@@ -108,6 +112,11 @@ export class ApiRepository {
   createServer(name: string, description: string) { return this.post<ApiServer>('/api/servers', { name, description }); }
   joinServer(code: string) { return this.post<string>('/api/servers/join', { code }); }
   createChannel(id: number, name: string, type: 'TEXT' | 'VOICE' = 'TEXT') { return this.post<Channel>(`/api/servers/${id}/channels`, { name, type }); }
+  editMessage(conversation: { channelId?: number; contact?: string }, id: number, content: string) {
+    const path = conversation.channelId !== undefined ? `/api/channels/${conversation.channelId}/messages/${id}` :
+      `/api/direct-messages/${id}?contact=${encodeURIComponent(conversation.contact!)}`;
+    return this.request<ApiMessage>(path, { method: 'PUT', body: JSON.stringify({ content }) });
+  }
   deleteMessage(channelId: number, messageId: number) { return this.request<void>(`/api/channels/${channelId}/messages/${messageId}`, { method: 'DELETE' }); }
   deleteFile(fileUrl: string) { return this.request<void>(`/api/files?fileUrl=${encodeURIComponent(fileUrl)}`, { method: 'DELETE' }); }
   registerDevice(fcmToken: string) { return this.post<void>('/api/devices/register', { fcmToken }); }
@@ -115,6 +124,7 @@ export class ApiRepository {
   unregisterDevice(fcmToken: string) { return this.request<void>(`/api/devices/unregister?fcmToken=${encodeURIComponent(fcmToken)}`, { method: 'DELETE' }); }
   joinCallRoom(id: number) { return this.post<VoiceRoom>(`/api/channels/${id}/call/join`); }
   callRoom(id: number) { return this.request<VoiceRoom>(`/api/channels/${id}/call`); }
+  roomMedia(id: number, state: VoiceMediaState) { return this.request<boolean>(`/api/channels/${id}/call/media`, { method: 'PUT', body: JSON.stringify(state) }); }
   reconnectRoomPeer(id: number, sessionId: string) { return this.post<boolean>(`/api/channels/${id}/call/sessions/${encodeURIComponent(sessionId)}/reconnect`); }
   leaveCallRoom(id: number) { return this.post<string>(`/api/channels/${id}/call/leave`); }
   history(conversation: { channelId?: number; contact?: string }, page = 0, signal?: AbortSignal) {
@@ -135,7 +145,12 @@ export class ApiRepository {
   ice() { return this.request<RTCIceServer[]>('/api/calls/ice'); }
 }
 export function mergeApiMessages(current: ApiMessage[], incoming: ApiMessage[]) {
-  return [...new Map([...current, ...incoming].map(message => [message.id, message])).values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id - b.id);
+  const byId = new Map(current.map(message => [message.id, message]));
+  for (const message of incoming) {
+    const existing = byId.get(message.id);
+    if (!existing?.editedAt || (message.editedAt && message.editedAt >= existing.editedAt)) byId.set(message.id, message);
+  }
+  return [...byId.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id - b.id);
 }
 export function attachmentHref(value: string | undefined): string | undefined {
   if (!value) return undefined;

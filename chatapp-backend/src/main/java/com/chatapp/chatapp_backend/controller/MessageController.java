@@ -44,6 +44,12 @@ public class MessageController {
         return ResponseEntity.ok(ApiResponse.success(messages));
     }
 
+    @org.springframework.web.bind.annotation.PutMapping("/{messageId}")
+    public ApiResponse<MessageResponse> edit(Authentication auth, @PathVariable Long channelId,
+            @PathVariable Long messageId, @RequestBody MessageRequest request) {
+        return ApiResponse.success(messageService.edit(auth.getName(), channelId, messageId, request.getContent()));
+    }
+
     @DeleteMapping("/{messageId}")
     public ResponseEntity<ApiResponse<Void>> deleteMessage(
             Authentication auth,

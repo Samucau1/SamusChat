@@ -34,7 +34,10 @@ public class WebSocketSessions implements ChannelInterceptor {
         var session = id == null ? null : sessions.get(id);
         String destination = SimpMessageHeaderAccessor.getDestination(message.getHeaders());
         if (session == null || !jwt.isTokenValid(session.token) || destination == null) return null;
-        if (destination.equals("/queue/direct-messages-user" + id)) return external(message);
+        if (destination.matches("/topic/server/[1-9][0-9]*/voice-presence")) {
+            return permissions.isMember(Long.valueOf(destination.split("/")[3]),session.email) ? external(message) : null;
+        }
+        if (destination.equals("/queue/direct-messages-user" + id) || destination.equals("/queue/direct-messages-edits-user" + id)) return external(message);
         if (!destination.matches("/topic/channel/[0-9]+")) return null;
         var target = channels.findById(Long.valueOf(destination.substring("/topic/channel/".length())));
         return target.isPresent() && permissions.isMember(target.get().getServer().getId(), session.email) ? external(message) : null;

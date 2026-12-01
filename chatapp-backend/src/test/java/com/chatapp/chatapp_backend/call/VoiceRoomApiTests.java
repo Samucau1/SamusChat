@@ -22,6 +22,7 @@ class VoiceRoomApiTests {
     @Autowired MockMvc api; @Autowired ObjectMapper json;
     @Autowired UserRepository users; @Autowired ServerRepository servers; @Autowired ServerMemberRepository members;
     @Autowired ChannelRepository channels; @Autowired VoicePresenceRepository presences; @Autowired CallRepository calls;
+    @Autowired VoiceRoomService rooms;
     Long serverId, voiceId, textId;
     @BeforeEach void setup() {
         for(var name:List.of("a","b","c","outsider")) account(name);
@@ -52,6 +53,73 @@ class VoiceRoomApiTests {
         join("a");join("b");join("c");
         var ab=calls.active("a@room.test").stream().filter(c->c.getCaller().equals("b@room.test")).findFirst().orElseThrow();
         api.perform(get("/api/calls/"+ab.getId()).with(user("c@room.test"))).andExpect(status().isUnauthorized());
+    }
+    @Test void membersCanSeeAvatarsWithoutJoiningOrRenewingHeartbeats()throws Exception {
+        users.findByEmail("a@room.test").orElseThrow().setAvatarUrl("/appearance/avatar-a.png");
+        join("a");join("b");
+        var seen=Instant.now().minusSeconds(10);
+        presences.findById("a@room.test").orElseThrow().setSeenAt(seen);
+        var response=api.perform(get("/api/servers/"+serverId+"/voice-presence").with(user("c@room.test")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(1))
+            .andExpect(jsonPath("$.data[0].channelId").value(voiceId))
+            .andExpect(jsonPath("$.data[0].participants.length()").value(2))
+            .andExpect(jsonPath("$.data[0].participants[0].email").value(org.hamcrest.Matchers.startsWith("usr_")))
+            .andExpect(jsonPath("$.data[0].participants[0].avatarUrl").value("/appearance/avatar-a.png"))
+            .andExpect(jsonPath("$.data[0].sessions").doesNotExist()).andReturn();
+        assertThat(response.getResponse().getContentAsString()).doesNotContain("@room.test","offer","answer");
+        assertThat(presences.findById("c@room.test")).isEmpty();
+        assertThat(presences.findById("a@room.test").orElseThrow().getSeenAt()).isEqualTo(seen);
+        assertThat(calls.count()).isEqualTo(1);
+    }
+    @Test void presenceOmitsExpiredPeopleAndOtherServersWithoutChangingCallState()throws Exception {
+        join("a");join("b");
+        presences.findById("b@room.test").orElseThrow().setSeenAt(Instant.now().minusSeconds(46));
+        var other=new Server();other.setName("Other");other.setOwnerEmail("outsider@room.test");servers.save(other);
+        var channel=new Channel();channel.setName("Private voice");channel.setType("VOICE");channel.setServer(other);channels.save(channel);
+        var presence=new VoicePresence();presence.setEmail("outsider@room.test");presence.setChannelId(channel.getId());presence.setSeenAt(Instant.now());presences.save(presence);
+        api.perform(get("/api/servers/"+serverId+"/voice-presence").with(user("c@room.test")))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(1))
+            .andExpect(jsonPath("$.data[0].participants.length()").value(1));
+        assertThat(presences.count()).isEqualTo(3);
+        assertThat(calls.active("b@room.test")).hasSize(1);
+    }
+    @Test void presenceRequiresServerMembershipAndReturnsEmptyRooms()throws Exception {
+        var url="/api/servers/"+serverId+"/voice-presence";
+        api.perform(get(url)).andExpect(status().isUnauthorized());
+        api.perform(get(url).with(user("outsider@room.test"))).andExpect(status().isForbidden());
+        api.perform(get(url).with(user("c@room.test"))).andExpect(status().isOk())
+            .andExpect(jsonPath("$.data[0].participants.length()").value(0));
+    }
+    @Test void mediaStatusIsVisibleToMembersWithoutRenewingThePresence()throws Exception {
+        join("a");
+        var seen=Instant.now().minusSeconds(10);presences.findById("a@room.test").orElseThrow().setSeenAt(seen);
+        api.perform(put("/api/channels/"+voiceId+"/call/media").with(user("a@room.test"))
+            .contentType("application/json").content("{\"muted\":true,\"cameraEnabled\":true,\"sharing\":true}"))
+            .andExpect(status().isOk());
+        api.perform(get("/api/servers/"+serverId+"/voice-presence").with(user("b@room.test")))
+            .andExpect(jsonPath("$.data[0].participants[0].muted").value(true))
+            .andExpect(jsonPath("$.data[0].participants[0].cameraEnabled").value(true))
+            .andExpect(jsonPath("$.data[0].participants[0].sharing").value(true));
+        assertThat(presences.findById("a@room.test").orElseThrow().getSeenAt()).isEqualTo(seen);
+        api.perform(get("/api/channels/"+voiceId+"/call").with(user("a@room.test")))
+            .andExpect(jsonPath("$.data.participants[0].muted").value(true));
+    }
+    @Test void mediaStatusCannotBeChangedByObserversOrWithAnIncompletePayload()throws Exception {
+        join("a");
+        var url="/api/channels/"+voiceId+"/call/media";
+        var state="{\"muted\":false,\"cameraEnabled\":false,\"sharing\":false}";
+        api.perform(put(url).with(user("outsider@room.test")).contentType("application/json").content(state)).andExpect(status().isForbidden());
+        api.perform(put(url).with(user("b@room.test")).contentType("application/json").content(state)).andExpect(status().isUnauthorized());
+        api.perform(put(url).with(user("a@room.test")).contentType("application/json").content("{}")).andExpect(status().isBadRequest());
+        assertThat(presences.findById("a@room.test").orElseThrow().getMuted()).isNull();
+    }
+    @Test void expiryCleansAbandonedMembersAndMediaWithoutTouchingLiveParticipants()throws Exception {
+        join("a");join("b");
+        presences.findById("b@room.test").orElseThrow().setSeenAt(Instant.now().minusSeconds(46));
+        rooms.expirePresences();
+        assertThat(presences.findById("b@room.test")).isEmpty();
+        assertThat(presences.findById("a@room.test")).isPresent();
+        assertThat(calls.active("a@room.test")).isEmpty();
     }
     @Test void reconnectReplacesOnlyOneLinkEvenWhenBothEndsRetry()throws Exception {
         join("a");join("b");join("c");

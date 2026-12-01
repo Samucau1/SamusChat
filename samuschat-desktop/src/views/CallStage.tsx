@@ -5,6 +5,7 @@ import type { CallController } from '../controllers/useCallController';
 import type { VoiceRoomController } from '../controllers/useVoiceRoomController';
 import type { ScreenPreferences } from '../controllers/useScreenPreferences';
 import { AppearanceImage } from './Appearance';
+import { ParticipantStatus } from './ParticipantStatus';
 import { ScreenShareControls, ScreenShareFeedback, type ScreenFeedback } from './ScreenShareControls';
 
 type IconName = 'mic' | 'camera' | 'screen' | 'phone' | 'gear' | 'eye' | 'expand';
@@ -52,14 +53,14 @@ function Media({ stream, muted = false, video = false }: { stream: MediaStream |
     {needsAudio && <button className="primary media-play" onClick={() => { void audio.current?.play().then(() => setNeedsAudio(false)).catch(() => {}); }}>Ativar áudio</button>}
     {needsVideo && <button className="primary media-play" onClick={() => { void ref.current?.play().then(() => setNeedsVideo(false)).catch(() => {}); }}>Assistir à transmissão</button>}</>;
 }
-interface Participant { id: string; name: string; self?: boolean; avatarUrl?: string; stream?: MediaStream | null; sharing?: boolean; camera?: boolean; voice?: MediaStream | null; muted?: boolean; silent?: boolean; }
+interface Participant { id: string; name: string; self?: boolean; avatarUrl?: string; stream?: MediaStream | null; sharing?: boolean; camera?: boolean; voice?: MediaStream | null; muted?: boolean; cameraEnabled?: boolean; screenSharing?: boolean; silent?: boolean; }
 function ParticipantTile({ item, watching, focused, setFocused, fullscreen, theater, fill, setFill, toggleFullscreen }: { item: Participant; watching: boolean; focused: string | null; setFocused: (value: string | null) => void; fullscreen: string | null; theater: boolean; fill: boolean; setFill: (value: boolean) => void; toggleFullscreen: (element: HTMLElement) => Promise<void> }) {
   const speaking = useSpeaking(item.voice ?? item.stream, item.muted);
   const previewName = item.camera ? 'Sua câmera' : 'Sua transmissão';
   return <article data-participant-id={item.id} className={`call-tile${theater ? ' theater-mode' : ''}${speaking ? ' speaking' : ''}${item.sharing ? ' streaming' : ''}${item.self && item.sharing ? ' local-preview' : ''}${watching && item.id === focused ? ' focused' : ''}${fullscreen === item.id && fill ? ' fill-video' : ''}`} role={theater ? 'dialog' : undefined} aria-modal={theater ? true : undefined} aria-label={item.camera ? item.self ? 'Sua câmera' : `Câmera de ${item.name}` : item.self && item.sharing ? 'Sua transmissão' : item.name}>
       <Media stream={item.stream ?? null} muted={item.self || item.silent} video={item.sharing} />
       {!item.sharing && <div className="call-avatar">{item.avatarUrl ? <AppearanceImage url={item.avatarUrl} alt="" /> : item.name.slice(0, 2).toUpperCase()}</div>}
-      <div className="call-tile-label"><span className="participant-photo">{item.avatarUrl && <AppearanceImage url={item.avatarUrl} alt={`Foto de ${item.name}`} />}</span><span>{item.self && item.sharing ? previewName : item.name}{item.self && !item.sharing ? ' · Você' : ''}</span>{speaking && <span className="speaking-label">Falando</span>}{item.sharing && <span className="live-badge">AO VIVO</span>}</div>
+      <div className="call-tile-label"><span className="participant-photo">{item.avatarUrl && <AppearanceImage url={item.avatarUrl} alt={`Foto de ${item.name}`} />}</span><span>{item.self && item.sharing ? previewName : item.name}{item.self && !item.sharing ? ' · Você' : ''}</span>{speaking && <span className="speaking-label">Falando</span>}<ParticipantStatus muted={item.muted} cameraEnabled={item.cameraEnabled ?? item.camera} sharing={item.screenSharing ?? (item.sharing && !item.camera)} /></div>
       {item.sharing && <button className="stream-focus" aria-label={watching && item.id === focused ? 'Voltar à grade da ligação' : item.camera ? item.self ? 'Ampliar sua câmera' : `Ampliar câmera de ${item.name}` : item.self ? 'Ampliar sua transmissão' : `Assistir à transmissão de ${item.name}`} title="Ampliar vídeo" onClick={() => setFocused(watching && item.id === focused ? null : item.id)}><CallIcon name="expand" /></button>}
       {item.sharing && <>
         <button className="stream-fullscreen" aria-label={fullscreen === item.id ? 'Sair da tela cheia' : item.self ? 'Sua transmissão em tela cheia' : `Tela cheia da transmissão de ${item.name}`} title={fullscreen === item.id ? 'Sair da tela cheia' : 'Tela cheia'} onClick={event => { void toggleFullscreen(event.currentTarget.closest('article')!); }}><CallIcon name="expand" /></button>
@@ -135,7 +136,7 @@ export function DirectCallPanel({ calls, contacts, preferences, email, name, ava
   const contact = contacts.find(item => item.email === peer);
   const contactName = contact?.username ?? 'Participante';
   return <Stage title="Chamada" status={calls.status} preferences={preferences} locked={calls.sharing || calls.screenStarting} feedback={calls.feedback}
-    participants={[{ id: 'self', name, self: true, avatarUrl, voice: calls.microphoneStream, muted: calls.muted, stream: calls.cameraPreview ?? calls.preview, sharing: !!(calls.cameraPreview ?? calls.preview), camera: calls.cameraEnabled }, { id: 'remote', name: contactName, avatarUrl: contact?.avatarUrl, stream: calls.remote, sharing: calls.remoteSharing || calls.remoteCamera, camera: calls.remoteCamera }]}>
+    participants={[{ id: 'self', name, self: true, avatarUrl, voice: calls.microphoneStream, muted: calls.muted, stream: calls.cameraPreview ?? calls.preview, sharing: !!(calls.cameraPreview ?? calls.preview), camera: calls.cameraEnabled, cameraEnabled: calls.cameraEnabled, screenSharing: calls.sharing }, { id: 'remote', name: contactName, avatarUrl: contact?.avatarUrl, stream: calls.remote, sharing: calls.remoteSharing || calls.remoteCamera, camera: calls.remoteCamera, muted: calls.remoteMuted, cameraEnabled: calls.remoteCamera, screenSharing: calls.remoteSharing }]}>
     {call.state === 'RINGING' && call.callee === email ? <><button className="primary call-accept" disabled={calls.busy} onClick={() => { void calls.accept(); }}>Aceitar</button><Action label="Recusar" icon="phone" danger onClick={() => { void calls.end(true); }} /></> : <>
       {calls.audioNotice && <span className="call-audio-notice" role="status">{calls.audioNotice}</span>}
       {calls.audioBlocked && <button onClick={calls.activateAudio}>Ativar áudio da transmissão</button>}
@@ -155,7 +156,7 @@ export function VoiceRoomPanel({ rooms, preferences, email, name, avatarUrl }: {
     const screenVisible = self ? !!rooms.preview : !!remote?.sharing;
     const cameraVisible = self ? rooms.cameraEnabled : !!remote?.cameraEnabled;
     const cameraStream = self ? rooms.cameraPreview : remote?.cameraStream;
-    const common = { name: self ? name : item.username, self, avatarUrl: self ? avatarUrl : item.avatarUrl, voice: self ? rooms.microphoneStream : remote?.stream, muted: self && rooms.muted };
+    const common = { name: self ? name : item.username, self, avatarUrl: self ? avatarUrl : item.avatarUrl, voice: self ? rooms.microphoneStream : remote?.stream, muted: self ? rooms.muted : remote?.muted ?? item.muted === true, cameraEnabled: self ? rooms.cameraEnabled : item.cameraEnabled === true || !!remote?.cameraEnabled, screenSharing: self ? rooms.sharing : item.sharing === true || !!remote?.sharing };
     const tiles: Participant[] = [{ ...common, id: item.email, stream: screenVisible ? self ? rooms.preview : remote?.stream : cameraVisible ? cameraStream : self ? null : remote?.stream, sharing: screenVisible || cameraVisible, camera: !screenVisible && cameraVisible }];
     if (screenVisible && cameraVisible) tiles.push({ ...common, id: `${item.email}:camera`, stream: cameraStream, sharing: true, camera: true, silent: true });
     return tiles;

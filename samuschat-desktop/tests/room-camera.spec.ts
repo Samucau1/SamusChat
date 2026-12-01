@@ -14,6 +14,7 @@ async function room(page: Page, legacy = false) {
     const React = react.default ?? react, { createRoot } = dom.default ?? dom;
     const probe = (window as any).roomProbe = { controllers: {}, errors: [], peers: [], screens: [], serial: 0, restarts: 0 };
     const members = new Set<string>(), sessions: any[] = [];
+    const mediaStates = new Map<string, any>();
     window.RTCPeerConnection = class extends RTCPeerConnection {
       constructor(config?: RTCConfiguration) {
         super(config); probe.peers.push(this);
@@ -34,10 +35,11 @@ async function room(page: Page, legacy = false) {
       }
     };
     const snapshot = (email: string) => ({ channelId: 51, capacity: 6,
-      participants: [...members].map(email => ({ email, username: email })),
+      participants: [...members].map(email => ({ email, username: email, ...mediaStates.get(email) })),
       sessions: sessions.filter(session => [session.caller, session.callee].includes(email)).map(session => ({ ...session })) });
     const apis = Object.fromEntries(['alice', 'bob', 'carol'].map(email => [email, {
       ice: async () => [],
+      roomMedia: async (_id: number, state: any) => { mediaStates.set(email, state); return true; },
       joinCallRoom: async () => {
         for (const other of members) if (other !== email && !sessions.some(s => s.state !== 'ENDED' && [s.caller, s.callee].includes(email) && [s.caller, s.callee].includes(other)))
           sessions.push({ id: `room-${++probe.serial}`, caller: email, callee: other, channelId: 51, state: 'CONNECTING' });
@@ -158,6 +160,34 @@ test('câmera e tela independentes chegam a três participantes, incluindo entra
   await page.evaluate(() => { const p = (window as any).roomProbe; p.exitTracks = [...p.controllers.alice.microphoneStream.getTracks(), ...p.screens.at(-1).getTracks()]; });
   await alice.getByRole('button', { name: 'Sair do canal de chamada', exact: true }).click();
   await expect.poll(() => page.evaluate(() => (window as any).roomProbe.exitTracks.every((t: MediaStreamTrack) => t.readyState === 'ended'))).toBe(true);
+  expect(await page.evaluate(() => (window as any).roomProbe.errors)).toEqual([]);
+});
+
+test('Push to Talk sincroniza o silêncio e soltar a tecla ou perder foco fecha o microfone', async ({ page }) => {
+  await room(page); await join(page, 'bob');
+  const alice = page.locator('[data-client=alice]'), bob = page.locator('[data-client=bob]');
+  await alice.getByRole('button', { name: 'Silenciar microfone do canal', exact: true }).click();
+  await expect(bob.locator('[data-participant-id=alice] .participant-status')).toContainText('Microfone silenciado', { timeout: 5000 });
+  await page.evaluate(async () => {
+    const path = '/src/controllers/usePushToTalk.ts';
+    const { savePtt } = await import(path);
+    savePtt({ enabled: true, binding: { code: 'KeyV', label: 'V', ctrl: false, alt: false, shift: false } });
+    (document.activeElement as HTMLElement)?.blur();
+  });
+  await expect(alice.getByRole('button', { name: 'Segure V para falar', exact: true })).toBeDisabled();
+  const enabled = () => page.evaluate(() => (window as any).roomProbe.controllers.alice.microphoneStream.getAudioTracks()[0].enabled);
+  expect(await enabled()).toBe(false);
+  await page.keyboard.down('v');
+  await expect.poll(enabled).toBe(true);
+  await expect(alice.locator('[data-participant-id=alice] .is-muted')).toHaveCount(0);
+  await expect(bob.locator('[data-participant-id=alice] .is-muted')).toHaveCount(0, { timeout: 1000 });
+  await page.keyboard.up('v');
+  await expect.poll(enabled).toBe(false);
+  await page.keyboard.down('v');
+  await expect.poll(enabled).toBe(true);
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+  await expect.poll(enabled).toBe(false);
+  await page.keyboard.up('v');
   expect(await page.evaluate(() => (window as any).roomProbe.errors)).toEqual([]);
 });
 

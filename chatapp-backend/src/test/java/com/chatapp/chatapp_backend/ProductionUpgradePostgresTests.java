@@ -25,10 +25,15 @@ class ProductionUpgradePostgresTests {
                 sql.execute("INSERT INTO direct_messages(sender_email,recipient_email,sender_username,content,created_at) VALUES ('owner@example.test','member@example.test','owner','Preserved direct',CURRENT_TIMESTAMP)");
                 sql.execute("INSERT INTO friendships(low_user_id,high_user_id,requested_by,accepted) VALUES (41,42,41,TRUE)");
                 sql.execute("INSERT INTO appearance_blobs(filename,content_type,content) VALUES ('00000000-0000-0000-0000-000000000002.png','image/png',decode('89504e47','hex'))");
+                sql.execute("INSERT INTO voice_presences(email,channel_id,seen_at) VALUES ('owner@example.test',81,CURRENT_TIMESTAMP)");
                 var latest = Flyway.configure().dataSource(url, "audit", "audit_test_only").schemas(schema).defaultSchema(schema).load();
                 latest.migrate(); latest.validate();
-                assertThat(latest.info().current().getVersion().toString()).isEqualTo("11");
+                assertThat(latest.info().current().getVersion().toString()).isEqualTo("13");
                 assertThat(latest.info().pending()).isEmpty();
+                try (var rows=sql.executeQuery("SELECT muted,camera_enabled,sharing FROM voice_presences WHERE email='owner@example.test'")) {
+                    assertThat(rows.next()).isTrue();
+                    for(int column=1;column<=3;column++) assertThat(rows.getObject(column)).isNull();
+                }
                 try (var rows = sql.executeQuery("SELECT username,password,auth_version FROM users WHERE id=41")) {
                     assertThat(rows.next()).isTrue(); assertThat(rows.getString(1)).isEqualTo("owner");
                     assertThat(rows.getString(2)).isEqualTo("preserved-password-hash"); assertThat(rows.getInt(3)).isEqualTo(7);

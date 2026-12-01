@@ -39,12 +39,16 @@ test('troca de tema sincroniza abas abertas sem reiniciar a sessão', async ({ p
 for (const option of [
   { title: 'Azul clássico', background: 'rgb(32, 36, 46)' },
   { title: 'Preto e laranja', background: 'rgb(0, 0, 0)' },
+  { title: 'Rosa Eclipse', background: 'rgb(0, 0, 0)' },
+  { title: 'Azul Meia-noite', background: 'rgb(0, 0, 0)' },
+  { title: 'Preto Absoluto', background: 'rgb(0, 0, 0)' },
+  { title: 'Ultravioleta', background: 'rgb(0, 0, 0)' },
 ]) {
   test(`${option.title} permanece selecionado após recarregar em tela estreita`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/');
     await page.getByRole('button', { name: 'Configurações', exact: true }).click();
-    await expect(page.getByRole('radio')).toHaveCount(4);
+    await expect(page.getByRole('radio')).toHaveCount(8);
     await page.getByRole('radio', { name: new RegExp('^' + option.title) }).check();
     await page.getByRole('button', { name: 'Concluir', exact: true }).click();
     await page.reload();

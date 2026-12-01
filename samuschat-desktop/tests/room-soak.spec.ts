@@ -27,7 +27,12 @@ test('three participants sustain room voice and screen audio, then release captu
      const ctx=canvas.getContext('2d')!;let n=0;
      const timer=setInterval(()=>{ctx.fillStyle=`hsl(${n++%360} 60% 40%)`;ctx.fillRect(0,0,1600,900);ctx.fillStyle='white';ctx.fillText(String(n),30,30);},33);
      const stream=canvas.captureStream(30),audio=new AudioContext({sampleRate:48000}),destination=audio.createMediaStreamDestination(),tone=audio.createOscillator();
-     tone.frequency.value=440;tone.connect(destination);tone.start();await audio.resume();stream.addTrack(destination.stream.getAudioTracks()[0]);
+     tone.frequency.value=440;tone.connect(destination);tone.start();await audio.resume();
+     // This source contains only our oscillator, with the app's audio excluded.
+     // Model the browser's confirmation required by the real capture policy.
+     const audioTrack=destination.stream.getAudioTracks()[0],settings=audioTrack.getSettings.bind(audioTrack);
+     Object.defineProperty(audioTrack,'getSettings',{value:()=>({...settings(),restrictOwnAudio:true})});
+     stream.addTrack(audioTrack);
      const track=stream.getVideoTracks()[0],stop=track.stop.bind(track);
      track.stop=()=>{clearInterval(timer);tone.stop();void audio.close();stop();};state.screen=stream;return stream;
     }});
@@ -45,7 +50,8 @@ test('three participants sustain room voice and screen audio, then release captu
   for(const page of pages)await expect(page.locator('.voice-room')).toContainText('3/6 participantes',{timeout:30000});
   // Membership arrives before SDP/ICE finishes; start the media soak after all links connect.
   for(const page of pages)await expect.poll(()=>page.evaluate(()=>{
-   const peers=(window as unknown as {soakState:{peers:RTCPeerConnection[]}}).soakState.peers;
+   // Camera capability negotiation retires the initial single-video links.
+   const peers=(window as unknown as {soakState:{peers:RTCPeerConnection[]}}).soakState.peers.filter(peer=>peer.signalingState!=='closed');
    return peers.length===2&&peers.every(peer=>peer.connectionState==='connected');
   }),{timeout:30000}).toBe(true);
   await pages[0].getByRole('button',{name:'Compartilhar tela no canal',exact:true}).click();

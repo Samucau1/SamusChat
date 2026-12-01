@@ -49,6 +49,8 @@ test('contratos REST desktop: verbos, URLs, codificação, corpo e autenticaçã
     [() => api.callAction('id', 'offer', 'sdp'), 'POST', '/api/calls/id', { action: 'offer', sdp: 'sdp' }],
     [() => api.joinCallRoom(4), 'POST', '/api/channels/4/call/join'],
     [() => api.callRoom(4), 'GET', '/api/channels/4/call'],
+    [() => api.voicePresence(3), 'GET', '/api/servers/3/voice-presence'],
+    [() => api.roomMedia(4, { muted: true, cameraEnabled: false, sharing: true }), 'PUT', '/api/channels/4/call/media', { muted: true, cameraEnabled: false, sharing: true }],
     [() => api.leaveCallRoom(4), 'POST', '/api/channels/4/call/leave'],
     [() => api.registerDevice('a+b'), 'POST', '/api/devices/register', { fcmToken: 'a+b' }],
     [() => api.unregisterDevice('a+b'), 'DELETE', '/api/devices/unregister?fcmToken=a%2Bb'],

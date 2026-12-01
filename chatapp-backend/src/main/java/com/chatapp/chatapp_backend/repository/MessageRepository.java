@@ -6,6 +6,10 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface MessageRepository extends JpaRepository<Message, Long> {
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("select m from Message m where m.id = :id")
+    java.util.Optional<Message> lockForEdit(@org.springframework.data.repository.query.Param("id") Long id);
+
 
     // Busca mensagens de um canal com paginação
     // Pageable permite controlar quantas mensagens retornar por vez

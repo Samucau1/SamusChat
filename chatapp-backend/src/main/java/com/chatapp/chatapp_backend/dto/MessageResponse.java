@@ -13,6 +13,7 @@ public class MessageResponse {
     @Builder.Default
     private String type = "CHAT";
     private Long id;
+    private LocalDateTime editedAt;
     private String content;
     private String senderEmail;
     private String senderUsername;

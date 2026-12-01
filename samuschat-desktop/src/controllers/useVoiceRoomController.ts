@@ -8,13 +8,15 @@ import { ApiError, ApiRepository, type CallSession, type VoiceRoom } from '../mo
 import { constrainScreen, constrainSender, captureScreen, screenAudioWarning, screenShareError, preferEfficientEncoder } from '../models/screenShare';
 import { gathered } from './useCallController';
 
-interface Peer { connection: RTCPeerConnection; sender: RTCRtpSender; camera: RTCRtpTransceiver | null; stream: MediaStream; cameraStream: MediaStream; control?: RTCDataChannel; sharing: boolean; cameraEnabled: boolean; cameraPrimary: boolean; caller: boolean; id: string; upgrading: boolean; email: string; signaling: boolean; failed: boolean; disconnectedAt: number; }
+interface Peer { connection: RTCPeerConnection; sender: RTCRtpSender; camera: RTCRtpTransceiver | null; stream: MediaStream; cameraStream: MediaStream; control?: RTCDataChannel; muted?: boolean; sharing: boolean; cameraEnabled: boolean; cameraPrimary: boolean; caller: boolean; id: string; upgrading: boolean; email: string; signaling: boolean; failed: boolean; disconnectedAt: number; }
 export function useVoiceRoomController(api: ApiRepository, email: string, onError: (error: unknown) => void, preferences: ScreenPreferences) {
   const [room, setRoom] = useState<VoiceRoom | null>(null);
   const [busy, setBusy] = useState(false);
   const [muted, setMuted] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [cameraEnabled, setCameraEnabled] = useState(false);
+  const mediaState = useRef({ muted, cameraEnabled, sharing }); mediaState.current = { muted, cameraEnabled, sharing };
+  const announcedMedia = useRef('');
   const [cameraStarting, setCameraStarting] = useState(false);
   const [cameraPreview, setCameraPreview] = useState<MediaStream | null>(null);
   const [cameraDevices, setCameraDevices] = useState<MediaDeviceInfo[]>([]);
@@ -25,7 +27,7 @@ export function useVoiceRoomController(api: ApiRepository, email: string, onErro
   const [screenStarting, setScreenStarting] = useState(false);
   const screenProfile = useRef(preferences.profile);
   const preferencesRef = useRef(preferences); preferencesRef.current = preferences;
-  const [remote, setRemote] = useState<{ id: string; email: string; stream: MediaStream; sharing: boolean; cameraEnabled: boolean; cameraStream: MediaStream }[]>([]);
+  const [remote, setRemote] = useState<{ id: string; email: string; muted?: boolean; stream: MediaStream; sharing: boolean; cameraEnabled: boolean; cameraStream: MediaStream }[]>([]);
   const current = useRef<VoiceRoom | null>(null);
   const peers = useRef(new Map<string, Peer>());
   const videoCapabilities = useRef(new Set<string>());
@@ -49,8 +51,11 @@ export function useVoiceRoomController(api: ApiRepository, email: string, onErro
   const sharingWorking = useRef(false);
   const errorRef = useRef(onError); errorRef.current = onError;
   const feedback = useScreenFeedback(sharing, preferences.automatic, screenProfile, () => screen.current?.getVideoTracks()[0], () => [...peers.current.values()].map(item => item.sender), () => [...peers.current.values()].map(item => item.connection));
-  const updateRemote = () => setRemote([...peers.current].map(([id, peer]) => ({ id, email: peer.email, stream: new MediaStream(peer.stream.getTracks()), sharing: peer.sharing && !(peer.cameraEnabled && peer.cameraPrimary), cameraEnabled: peer.cameraEnabled,
+  const updateRemote = () => setRemote([...peers.current].map(([id, peer]) => ({ id, email: peer.email, muted: peer.muted, stream: new MediaStream(peer.stream.getTracks()), sharing: peer.sharing && !(peer.cameraEnabled && peer.cameraPrimary), cameraEnabled: peer.cameraEnabled,
     cameraStream: new MediaStream([...peer.stream.getAudioTracks(), ...(peer.cameraPrimary ? peer.stream : peer.cameraStream).getVideoTracks()]) })));
+  useEffect(() => {
+    for (const peer of peers.current.values()) if (peer.control?.readyState === 'open') peer.control.send(muted ? 'mic:muted' : 'mic:active');
+  }, [muted]);
   const separateCamera = (peer: Peer) => !!peer.camera && ['sendrecv', 'sendonly'].includes(peer.camera.currentDirection ?? '');
   function videoStatus() {
     setVideoNotice(camera.current && screen.current && [...peers.current.values()].some(peer => peer.connection.connectionState === 'connected' && !separateCamera(peer))
@@ -85,6 +90,7 @@ export function useVoiceRoomController(api: ApiRepository, email: string, onErro
     } catch (error) { if (valid()) throw error; }
   }
   function cleanup() {
+    announcedMedia.current = '';
     audio.current?.close(); audio.current = null;
     epoch.current++;
     for (const peer of peers.current.values()) peer.connection.close();
@@ -104,7 +110,7 @@ export function useVoiceRoomController(api: ApiRepository, email: string, onErro
     if (audio.current?.attach(control)) return;
     if (control.label !== 'call-control') { control.close(); return; }
     peer.control = control;
-    control.onopen = () => { control.send('room-video:v2'); announceVideo(peer); };
+    control.onopen = () => { control.send('room-video:v2'); control.send(microphone.current?.getAudioTracks()[0]?.enabled === false ? 'mic:muted' : 'mic:active'); announceVideo(peer); };
     control.onmessage = event => {
       if (!active.current || peer.control !== control || ![...peers.current.values()].includes(peer)) return;
       if (event.data === 'room-video:v2') {
@@ -123,6 +129,7 @@ export function useVoiceRoomController(api: ApiRepository, email: string, onErro
       if (['screen:on', 'screen:off'].includes(event.data)) peer.sharing = event.data === 'screen:on';
       if (['camera:on', 'camera:off'].includes(event.data)) peer.cameraEnabled = event.data === 'camera:on';
       if (['camera:primary', 'camera:secondary'].includes(event.data)) peer.cameraPrimary = event.data === 'camera:primary';
+      if (['mic:muted', 'mic:active'].includes(event.data)) peer.muted = event.data === 'mic:muted';
       updateRemote();
     };
   }
@@ -208,9 +215,14 @@ export function useVoiceRoomController(api: ApiRepository, email: string, onErro
         try {
           const id = current.current.channelId;
           const snapshot = await api.callRoom(id).catch(problem => {
-            if (alive && generation === epoch.current && problem instanceof ApiError && problem.message === 'Entre no canal primeiro') return api.joinCallRoom(id);
+            if (alive && generation === epoch.current && problem instanceof ApiError && problem.message === 'Entre no canal primeiro') { announcedMedia.current = ''; return api.joinCallRoom(id); }
             throw problem;
           });
+          const media = mediaState.current, key = JSON.stringify([id, media]);
+          if (alive && generation === epoch.current && key !== announcedMedia.current) {
+            await api.roomMedia(id, media);
+            if (alive && generation === epoch.current) announcedMedia.current = key;
+          }
           if (alive && generation === epoch.current && Date.now() >= refreshIceAt.current) {
             const fresh = await api.ice();
             if (alive && generation === epoch.current) {

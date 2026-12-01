@@ -15,6 +15,8 @@ import { MembersDialog } from './MembersDialog';
 import { attachmentHref } from '../models/apiRepository';
 import { Settings } from './Settings';
 import { ProfileSettings } from './ProfileSettings';
+import { useVoicePresence } from '../controllers/useVoicePresence';
+import { ParticipantStatus } from './ParticipantStatus';
 
 function Avatar({ name, url }: { name: string; url?: string }) { return url ? <AppearanceImage url={url} alt="" className="avatar avatar-image" /> : <span className="avatar" aria-hidden="true">{name.slice(0, 2).toUpperCase()}</span>; }
 function ServerDialog({ kind, controller: c, close, error }: { kind: 'create' | 'join' | 'channel'; controller: ChatController; close: () => void; error: string }) {
@@ -47,12 +49,14 @@ export function ChatApp({ controller: c, calls, rooms, screenPreferences, error,
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [reduceMotion, setReduceMotion] = useState(() => localStorage.getItem('samuschat.reduceMotion') !== 'false' || window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [membersOpen, setMembersOpen] = useState(false);
+  const [editing, setEditing] = useState<{ id: number; text: string } | null>(null);
   const [deleteId, setDeleteId] = useState<number | null>(null);
   const [leaveOpen, setLeaveOpen] = useState(false);
-  useEffect(() => { setDeleteId(null); setMembersOpen(false); setLeaveOpen(false); setAppearanceOpen(false); }, [c.serverId, c.conversation?.id]);
+  useEffect(() => { setDeleteId(null); setEditing(null); setMembersOpen(false); setLeaveOpen(false); setAppearanceOpen(false); }, [c.serverId, c.conversation?.id]);
   const lastMessage = c.messages.at(-1)?.id;
   useEffect(() => { const el = historyRef.current; if (el) el.scrollTop = el.scrollHeight; }, [lastMessage, c.conversation?.id]);
   const server = c.servers.find(item => item.id === c.serverId); const conversation = c.conversation;
+  const voicePresence = useVoicePresence(c.api, server?.id ?? null, rooms.room?.channelId);
   return <AppearanceMotion.Provider value={!reduceMotion}><div className="app-shell" style={{ '--accent': server?.accentColor ?? c.user.accentColor ?? 'var(--brand)' } as CSSProperties}>
     <MobileNavigation mobile={mobile} open={navigationOpen} close={closeNavigation} select={selectNavigation}><nav className="server-rail" aria-label="Servidores">
       <button className={`server-icon home ${c.serverId === null ? 'selected' : ''}`} title="Amigos" aria-label="Amigos" aria-pressed={c.serverId === null} onClick={() => { setFriendSearch(false); c.selectArea(null); }}>SC</button><span className="rail-divider" />
@@ -67,7 +71,19 @@ export function ChatApp({ controller: c, calls, rooms, screenPreferences, error,
         {c.notice && <div role="status" className="message-notice">Nova mensagem de {c.notice.senderUsername}<button onClick={c.openNotice}>Abrir conversa</button><button onClick={c.dismissNotice} aria-label="Fechar aviso">Fechar</button></div>}
         {c.pushNotice && <div role="status" className="message-notice">Você tem uma nova mensagem.<button onClick={() => c.openNotification(c.pushNotice!)}>Abrir conversa</button><button onClick={c.dismissPushNotice} aria-label="Fechar aviso de mensagem">Fechar</button></div>}
         <p className="section-label">{server ? 'CANAIS DE TEXTO' : 'CONVERSAS PRIVADAS'}</p><nav aria-label={server ? 'Canais' : 'Conversas'}>{c.conversations.map(item => <button key={item.id} className={`conversation-link ${item.id === conversation?.id ? 'active' : ''}`} aria-current={item.id === conversation?.id ? 'page' : undefined} onClick={() => c.selectConversation(item)}>{server ? <span>#</span> : <Avatar name={item.name} url={c.contacts.find(contact => contact.email === item.contact)?.avatarUrl} />}<span className="conversation-summary"><strong className="conversation-name">{item.name}</strong></span>{item.contact && !!c.unread[item.contact] && <small className="unread-badge" aria-label={`${c.unread[item.contact]} mensagens nao lidas`}>{c.unread[item.contact]}</small>}{c.hasDraft(item.id) && <small className="draft-badge" aria-hidden="true">Rascunho</small>}</button>)}</nav>
-        {server && <><p className="section-label">CANAIS DE CHAMADA</p>{server.channels.filter(item => item.type === 'VOICE').map(item => <button key={item.id} className="conversation-link" disabled={!!calls.call || calls.busy || rooms.busy || !!rooms.room} onClick={() => { void rooms.join(item.id); }}>☎ {item.name}</button>)}</>}
+        {server && <><p className="section-label">CANAIS DE CHAMADA</p>{server.channels.filter(item => item.type === 'VOICE').map(item => {
+          const participants = rooms.room?.channelId === item.id ? rooms.room.participants : voicePresence.find(room => room.channelId === item.id)?.participants ?? [];
+          return <div key={item.id} className="voice-channel">
+            <button className="conversation-link" disabled={!!calls.call || calls.busy || rooms.busy || !!rooms.room} onClick={() => { void rooms.join(item.id); }}>☎ {item.name}</button>
+            {participants.length > 0 && <div className="voice-channel-avatars" role="group" aria-label={`Participantes em ${item.name}`}>
+              {participants.map(person => <button key={person.email} type="button" className="voice-channel-avatar" aria-label={`Ver perfil de ${person.username}`} aria-haspopup="dialog" onClick={() => setViewingProfile(person.email)}>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4 22v-2a8 8 0 0 1 16 0v2" /></svg>
+                {person.avatarUrl && <AppearanceImage url={person.avatarUrl} alt="" />}
+                <ParticipantStatus compact {...(rooms.room?.channelId === item.id && person.email === c.profile.status ? { muted: rooms.muted, cameraEnabled: rooms.cameraEnabled, sharing: rooms.sharing } : person)} />
+              </button>)}
+            </div>}
+          </div>;
+        })}</>}
         {!c.conversations.length && <p className="muted">{c.query ? 'Nenhum resultado.' : server ? 'Nenhum canal de texto disponível.' : 'Nenhum contato disponível.'}</p>}
         {!server && <button className="text-button" onClick={() => { void c.refresh().catch(() => {}); }}>Atualizar lista</button>}<div className="sidebar-note"><span className="status-dot" /> Seu espaço para se conectar<p>Continue suas conversas do celular aqui.</p></div>
       </div>
@@ -86,7 +102,16 @@ export function ChatApp({ controller: c, calls, rooms, screenPreferences, error,
         {!conversation ? !server ? <FriendsPanel api={c.api} initialSearch={friendSearch} onProfile={setViewingProfile} onTalk={c.startDirect} onChange={c.refresh}/> : <section className="welcome"><span className="welcome-icon">SC</span><p className="eyebrow">SEU PRÓXIMO PAPO COMEÇA AQUI</p><h1>Bem-vindo, {c.profile.name}</h1><p>Escolha um amigo para conversar ou entre em um servidor. As mensagens ficam na sua conta e aparecem também no celular.</p></section> : <>
           <section className="welcome"><AppearanceImage url={server?.bannerUrl} alt="Capa do servidor" className="appearance-banner" /><span className="welcome-icon">{server ? '#' : '@'}</span><h1>{server ? `Bem-vindo a #${conversation.name}` : `Converse com ${conversation.name}`}</h1><p>{conversation.description}</p></section>
           {c.hasOlder && <button className="text-button" disabled={c.loading} onClick={() => { void c.loadOlder(); }}>Carregar mensagens anteriores</button>}{c.loading && <p role="status" className="muted">Carregando mensagens…</p>}
-          {c.messages.map(item => { const href = attachmentHref(item.attachmentUrl); return <article className="message" key={item.id}><button className="message-profile-avatar" aria-label={`Ver perfil de ${item.senderUsername}`} onClick={() => setViewingProfile(item.senderEmail)}><Avatar name={item.senderUsername} url={item.senderAvatarUrl ?? (item.senderEmail === c.profile.status ? c.user.avatarUrl : c.contacts.find(contact => contact.email === item.senderEmail)?.avatarUrl)} /></button><div><div className="message-meta"><button className="message-profile-name" aria-label={`Ver perfil de ${item.senderUsername}`} onClick={() => setViewingProfile(item.senderEmail)}><strong className={item.senderEmail === c.profile.status ? 'own-name' : ''}>{item.senderUsername}</strong></button><time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</time>{conversation.channelId !== undefined && item.senderEmail === c.profile.status && <button className="message-delete" aria-label={`Excluir mensagem ${item.id}`} disabled={c.busy} onClick={() => setDeleteId(item.id)}>Excluir</button>}</div>{item.content && <p>{item.content}</p>}{href && <SecureAttachment key={href} name={item.attachmentName} href={href} image={item.attachmentType === 'IMAGE'} load={c.loadAttachment} />}</div></article>; })}
+          {c.messages.map(item => { const href = attachmentHref(item.attachmentUrl); return <article className="message" key={item.id}><button className="message-profile-avatar" aria-label={`Ver perfil de ${item.senderUsername}`} onClick={() => setViewingProfile(item.senderEmail)}><Avatar name={item.senderUsername} url={item.senderAvatarUrl ?? (item.senderEmail === c.profile.status ? c.user.avatarUrl : c.contacts.find(contact => contact.email === item.senderEmail)?.avatarUrl)} /></button><div><div className="message-meta"><button className="message-profile-name" aria-label={`Ver perfil de ${item.senderUsername}`} onClick={() => setViewingProfile(item.senderEmail)}><strong className={item.senderEmail === c.profile.status ? 'own-name' : ''}>{item.senderUsername}</strong></button><time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</time>{item.editedAt && <small>editada</small>}{item.content && item.senderEmail === c.profile.status && <button className="message-delete" aria-label={`Editar mensagem ${item.id}`} disabled={c.busy} onClick={() => setEditing({ id: item.id, text: item.content! })}>Editar</button>}{conversation.channelId !== undefined && item.senderEmail === c.profile.status && <button className="message-delete" aria-label={`Excluir mensagem ${item.id}`} disabled={c.busy} onClick={() => setDeleteId(item.id)}>Excluir</button>}</div>{editing?.id === item.id ? <form onSubmit={async event => {
+            event.preventDefault();
+            if (await c.editMessage(item.id, editing.text.trim())) setEditing(null);
+          }}>
+            <textarea autoFocus aria-label="Editar texto da mensagem" maxLength={2000} value={editing.text} disabled={c.busy}
+              onChange={event => setEditing({ id: item.id, text: event.target.value })}
+              onKeyDown={event => { if (event.key === 'Escape') setEditing(null); }} />
+            <button type="submit" disabled={c.busy || !editing.text.trim()}>Salvar edição</button>
+            <button type="button" disabled={c.busy} onClick={() => setEditing(null)}>Cancelar</button>
+          </form> : item.content && <p>{item.content}</p>}{href && <SecureAttachment key={href} name={item.attachmentName} href={href} image={item.attachmentType === 'IMAGE'} load={c.loadAttachment} />}</div></article>; })}
           {!c.loading && !c.messages.length && <p className="empty-message">A conversa está começando. Envie a primeira mensagem.</p>}
         </>}
       </div>

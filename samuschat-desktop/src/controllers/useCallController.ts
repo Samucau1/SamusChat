@@ -32,6 +32,7 @@ export function useCallController(api: ApiRepository, email: string, onError: (e
   const [cameraEnabled, setCameraEnabled] = useState(false);
   const [cameraStarting, setCameraStarting] = useState(false);
   const [remoteCamera, setRemoteCamera] = useState(false);
+  const [remoteMuted, setRemoteMuted] = useState<boolean | undefined>();
   const [cameraPreview, setCameraPreview] = useState<MediaStream | null>(null);
   const [screenStarting, setScreenStarting] = useState(false);
   const screenProfile = useRef(preferences.profile);
@@ -55,6 +56,9 @@ export function useCallController(api: ApiRepository, email: string, onError: (e
   const [microphoneStream, setMicrophoneStream] = useState<MediaStream | null>(null);
   const talkKey = usePushToTalk(microphone, microphoneStream, setMuted);
   const control = useRef<RTCDataChannel | null>(null);
+  useEffect(() => {
+    if (control.current?.readyState === 'open') control.current.send(muted ? 'mic:muted' : 'mic:active');
+  }, [muted]);
   const alive = useRef(true);
   const generation = useRef(0);
   const disconnectedAt = useRef(0);
@@ -65,6 +69,7 @@ export function useCallController(api: ApiRepository, email: string, onError: (e
   const feedback = useScreenFeedback(sharing, preferences.automatic, screenProfile, () => screen.current?.getVideoTracks()[0], () => videoSender.current ? [videoSender.current] : [], () => peer.current ? [peer.current] : []);
   function update(value: CallSession | null) { ref.current = value; if (alive.current) setCall(value); }
   function cleanup() {
+    if (alive.current) setRemoteMuted(undefined);
     audio.current?.close(); audio.current = null;
     disconnectedAt.current = retryAt.current = 0;
     generation.current++; peer.current?.close(); peer.current = null;
@@ -82,10 +87,12 @@ export function useCallController(api: ApiRepository, email: string, onError: (e
       if (!alive.current || control.current !== channel) return;
       if (['screen:on', 'screen:off'].includes(event.data)) setRemoteSharing(event.data === 'screen:on');
       if (['camera:on', 'camera:off'].includes(event.data)) setRemoteCamera(event.data === 'camera:on');
+      if (['mic:muted', 'mic:active'].includes(event.data)) setRemoteMuted(event.data === 'mic:muted');
     };
     channel.onopen = () => {
       channel.send(screen.current ? 'screen:on' : 'screen:off');
       channel.send(camera.current ? 'camera:on' : 'camera:off');
+      channel.send(microphone.current?.getAudioTracks()[0]?.enabled === false ? 'mic:muted' : 'mic:active');
     };
   }
   async function prepare(caller: boolean) {
@@ -312,6 +319,6 @@ export function useCallController(api: ApiRepository, email: string, onError: (e
     microphone.current = next; setMicrophoneStream(next); rememberMicrophone(id); previous.getTracks().forEach(track => track.stop());
   }
   const activateAudio = () => { void audio.current?.activate().catch(() => setAudioBlocked(true)); };
-  return { talkKey, cameraEnabled, cameraStarting, cameraPreview, remoteCamera, toggleCamera, microphoneStream, changeMicrophone, audioBlocked, audioNotice, activateAudio, feedback, screenStarting, call, status, muted, sharing, remoteSharing, remote, preview: previewVisible ? preview : null, previewVisible, setPreviewVisible, busy, invite, accept, end, toggleMute, share };
+  return { talkKey, cameraEnabled, cameraStarting, cameraPreview, remoteCamera, remoteMuted, toggleCamera, microphoneStream, changeMicrophone, audioBlocked, audioNotice, activateAudio, feedback, screenStarting, call, status, muted, sharing, remoteSharing, remote, preview: previewVisible ? preview : null, previewVisible, setPreviewVisible, busy, invite, accept, end, toggleMute, share };
 }
 export type CallController = ReturnType<typeof useCallController>;

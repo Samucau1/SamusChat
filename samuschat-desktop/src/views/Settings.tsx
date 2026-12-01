@@ -6,6 +6,10 @@ const themes: { value: ThemeName; title: string; description: string }[] = [
   { value: 'black-green', title: 'Preto absoluto e verde', description: 'Fundo preto com destaques e degradês verdes.' },
   { value: 'blue', title: 'Azul clássico', description: 'O visual anterior, com cinzas escuros e azul.' },
   { value: 'black-orange', title: 'Preto e laranja', description: 'Preto com degradês de laranja avermelhado.' },
+  { value: 'pink-eclipse', title: 'Rosa Eclipse', description: 'Rosa em degradê, vinho profundo e preto.' },
+  { value: 'midnight', title: 'Azul Meia-noite', description: 'Azul escuro em degradê até o preto absoluto.' },
+  { value: 'absolute-black', title: 'Preto Absoluto', description: 'Fundo #000000 com superfícies grafite e detalhes prateados.' },
+  { value: 'ultraviolet', title: 'Ultravioleta', description: 'Violeta intenso em degradê até o roxo escuro e preto.' },
 ];
 
 type SettingsProps = { children?: ReactNode; iconOnly?: boolean; profile?: (close: () => void) => ReactNode };

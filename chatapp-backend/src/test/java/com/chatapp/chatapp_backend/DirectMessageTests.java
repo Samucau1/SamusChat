@@ -57,6 +57,22 @@ class DirectMessageTests {
             .andExpect(status().isOk()).andExpect(jsonPath("$.data").isEmpty());
         mvc.perform(get("/api/direct-messages").param("contact", b)).andExpect(status().isUnauthorized());
     }
+    @Test void onlyTheAuthorCanEditWithinTheOriginalConversation() throws Exception {
+        String a = account(), b = account(), outsider = account();
+        var auth = new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(a, null);
+        var body = new com.chatapp.chatapp_backend.dto.MessageRequest();
+        body.setContent("original");
+        long id = controller.send(auth, b, body).getData().getId();
+        String path = "/api/direct-messages/"+id;
+        for (String who : new String[]{b, outsider})
+            mvc.perform(put(path).param("contact", a).header("Authorization", "Bearer "+jwt.generateToken(who))
+                .contentType("application/json").content("{\"content\":\"update\"}")).andExpect(status().isForbidden());
+        mvc.perform(put(path).param("contact", b).header("Authorization", "Bearer "+jwt.generateToken(a))
+            .contentType("application/json").content("{\"content\":\"update\"}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.data.editedAt").isNotEmpty());
+        mvc.perform(get("/api/direct-messages").param("contact", a).header("Authorization", "Bearer "+jwt.generateToken(b)))
+            .andExpect(jsonPath("$.data[0].content").value("update")).andExpect(jsonPath("$.data.length()").value(1));
+    }
     @Test void invalidMessagesAndMissingContactsAreRejected() throws Exception {
         String a = account(), b = account(), token = "Bearer "+jwt.generateToken(a);
         for (String text : new String[]{"", " ", "x".repeat(2001)}) {

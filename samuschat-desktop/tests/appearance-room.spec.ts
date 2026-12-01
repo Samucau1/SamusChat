@@ -71,6 +71,11 @@ test('perfil GIF e servidor personalizado persistem; membros, cargos e exclusão
   await expect(page.getByLabel(`Cargo de ${b.username}`)).toHaveValue('MOD');
   await page.getByRole('button', { name: 'Fechar', exact: true }).click();
   await page.getByLabel(/^Mensagem para/).fill('Excluir esta mensagem'); await page.getByRole('button', { name: 'Enviar ↗' }).click();
+  await page.getByRole('button', { name: /^Editar mensagem/ }).click();
+  await page.getByLabel('Editar texto da mensagem').fill('Texto corrigido');
+  await page.getByRole('button', { name: 'Salvar edição' }).click();
+  await expect(page.locator('.message')).toContainText('Texto corrigido');
+  await expect(page.locator('.message')).toContainText('editada');
   await expect(page.locator('.message')).toHaveCount(1); await page.getByRole('button', { name: /^Excluir mensagem/ }).click();
   await page.getByRole('button', { name: 'Confirmar', exact: true }).click(); await expect(page.locator('.message')).toHaveCount(0);
 });

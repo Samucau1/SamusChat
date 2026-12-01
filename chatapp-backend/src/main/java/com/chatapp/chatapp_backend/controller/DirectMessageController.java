@@ -63,6 +63,26 @@ public class DirectMessageController {
         return ApiResponse.success(history);
     }
 
+    @PutMapping("/{id}")
+    @org.springframework.transaction.annotation.Transactional
+    public ApiResponse<DirectMessage> edit(Authentication auth, @PathVariable Long id,
+            @RequestParam String contact, @RequestBody MessageRequest request) {
+        String recipient = identities.resolve(contact);
+        var message = messages.lockForEdit(id)
+                .filter(m -> auth.getName().equals(m.getSenderEmail()) && recipient.equals(m.getRecipientEmail()))
+                .orElseThrow(() -> new org.springframework.security.access.AccessDeniedException("Edição não permitida"));
+        String content = request.getContent();
+        if (content == null || content.isBlank() || content.length() > 2000)
+            throw new IllegalArgumentException("A mensagem deve ter entre 1 e 2000 caracteres");
+        message.setSenderAvatarUrl(users.findByEmail(auth.getName()).orElseThrow().getAvatarUrl());
+        if (!content.trim().equals(message.getContent())) {
+            message.setContent(content.trim());
+            message.setEditedAt(java.time.LocalDateTime.now());
+            events.publishEvent(new com.chatapp.chatapp_backend.websocket.DirectMessageCreatedEvent(message));
+        }
+        return ApiResponse.success(message);
+    }
+
     @PostMapping
     @org.springframework.transaction.annotation.Transactional
     public ApiResponse<DirectMessage> send(Authentication auth, @RequestParam String contact, @RequestBody MessageRequest request) {

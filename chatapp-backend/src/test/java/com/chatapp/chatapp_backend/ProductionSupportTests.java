@@ -36,7 +36,7 @@ class ProductionSupportTests {
 
     @Test
     void migrationCreatesSchemaThatHibernateValidates() {
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("11");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("13");
         assertThat(flyway.info().pending()).isEmpty();
     }
 
@@ -64,6 +64,19 @@ class ProductionSupportTests {
     void rollbackDoesNotPublish() {
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             events.publishEvent(new MessageCreatedEvent(MessageResponse.builder().id(1L).channelId(2L).build()));
+            status.setRollbackOnly();
+        });
+        verifyNoInteractions(redis);
+    }
+    @Test void voicePresencePublishesOnlyAfterCommitAndRollbackIsSilent() {
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            events.publishEvent(new com.chatapp.chatapp_backend.call.VoicePresenceChangedEvent(2L));
+            verifyNoInteractions(redis);
+        });
+        verify(redis).convertAndSend("chat:voice-presence","2");
+        reset(redis);
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            events.publishEvent(new com.chatapp.chatapp_backend.call.VoicePresenceChangedEvent(2L));
             status.setRollbackOnly();
         });
         verifyNoInteractions(redis);

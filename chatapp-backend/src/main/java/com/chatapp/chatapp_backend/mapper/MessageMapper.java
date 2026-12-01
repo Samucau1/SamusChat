@@ -39,6 +39,7 @@ public class MessageMapper {
                 .channelId(message.getChannel().getId())
                 .attachmentUrl(message.getAttachmentUrl())
                 .attachmentType(message.getAttachmentType())
+                .editedAt(message.getEditedAt())
                 .createdAt(message.getCreatedAt())
                 .build();
     }

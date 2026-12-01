@@ -52,6 +52,14 @@ export function useDirectInbox(api:ApiRepository,user:User,selected:MutableRefOb
   const session=reconnectingClient({brokerURL:url.href,connectHeaders:{Authorization:`Bearer ${api.token}`},connectionTimeout:10000,
    onConnect:()=>{
     if(!alive)return;live.current=true;setConnected(true);
+    client.subscribe('/user/queue/direct-messages-edits',event=>{
+     if (!alive) return;
+     try {
+      const item=JSON.parse(event.body) as ApiMessage, contact=selected.current?.contact, me=user.publicId??user.email;
+      if (contact && ((item.senderEmail===contact && item.recipientEmail===me) || (item.senderEmail===me && item.recipientEmail===contact)))
+       setMessages(previous=>previous.some(m=>m.id===item.id) ? mergeApiMessages(previous,[item]) : previous);
+     } catch { syncSelected.current(); }
+    });
     client.subscribe('/user/queue/direct-messages',event=>{
      if(!alive)return;
      try{
