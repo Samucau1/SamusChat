@@ -13,6 +13,14 @@ import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerCo
 @EnableWebSocketMessageBroker
 @RequiredArgsConstructor
 public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
+    @org.springframework.context.annotation.Bean
+    public org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler stompHeartbeatScheduler() {
+        var scheduler = new org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler();
+        scheduler.setPoolSize(1);
+        scheduler.setThreadNamePrefix("stomp-heartbeat-");
+        scheduler.setRemoveOnCancelPolicy(true);
+        return scheduler;
+    }
 
     // Interceptor que valida o token JWT na conexão WebSocket
     private final WebSocketAuthInterceptor webSocketAuthInterceptor;
@@ -24,7 +32,9 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
         // Prefixo dos tópicos que os clientes vão ESCUTAR
         // Exemplo: cliente se inscreve em /topic/channel/1
         // e recebe todas as mensagens daquele canal
-        registry.enableSimpleBroker("/topic", "/queue");
+        registry.enableSimpleBroker("/topic", "/queue")
+                .setHeartbeatValue(new long[]{10000, 10000})
+                .setTaskScheduler(stompHeartbeatScheduler());
 
         // Prefixo das mensagens enviadas pelo cliente AO servidor
         // Exemplo: cliente envia para /app/channel/1

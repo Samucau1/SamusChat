@@ -15,6 +15,7 @@ class DirectMessageSocket {
     fun connect(token: String, onMessage: (DirectMessage) -> Unit, onOpen: () -> Unit, onClose: () -> Unit) {
         disconnect()
         val stomp = Stomp.over(Stomp.ConnectionProvider.OKHTTP, Constants.WS_URL)
+            .withClientHeartbeat(10000).withServerHeartbeat(10000)
         client = stomp
         subscriptions.add(stomp.lifecycle().subscribe({ event ->
             when (event.type) {
@@ -23,7 +24,7 @@ class DirectMessageSocket {
                 else -> Unit
             }
         }, { onClose() }))
-        subscriptions.add(stomp.topic("/user/queue/direct-messages").subscribe({ frame ->
+        for (topic in listOf("/user/queue/direct-messages", "/user/queue/direct-messages-edits")) subscriptions.add(stomp.topic(topic).subscribe({ frame ->
             try {
                 val message = Gson().fromJson(frame.payload, DirectMessage::class.java)
                 if (message.id > 0) onMessage(message)

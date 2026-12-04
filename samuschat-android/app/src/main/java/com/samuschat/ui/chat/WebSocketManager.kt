@@ -14,6 +14,7 @@ class WebSocketManager {
     fun connect(token: String, channelId: Long, onMessage: (Message) -> Unit, onOpen: () -> Unit, onError: (String) -> Unit) {
         disconnect()
         val stomp = Stomp.over(Stomp.ConnectionProvider.OKHTTP, Constants.WS_URL)
+            .withClientHeartbeat(10000).withServerHeartbeat(10000)
         client = stomp
         subscriptions.add(stomp.lifecycle().subscribe({ event ->
             when (event.type) {
@@ -25,7 +26,7 @@ class WebSocketManager {
         subscriptions.add(stomp.topic(Constants.WS_SUBSCRIBE_PREFIX + channelId).subscribe({ frame ->
             try {
                 val message = Gson().fromJson(frame.payload, Message::class.java)
-                if (message.channelId == channelId && message.id > 0 && (message.type == null || message.type == "CHAT")) onMessage(message)
+                if (message.channelId == channelId && message.id > 0 && message.type in listOf(null, "CHAT", "EDIT", "DELETE")) onMessage(message)
             } catch (_: Exception) { onError("Mensagem recebida em formato inválido") }
         }, { onError("Falha ao receber mensagens. Toque em Reconectar.") }))
         stomp.connect(listOf(StompHeader("Authorization", "Bearer $token")))

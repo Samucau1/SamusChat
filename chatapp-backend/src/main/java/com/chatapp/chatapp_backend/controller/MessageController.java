@@ -39,8 +39,10 @@ public class MessageController {
             Authentication auth,
             @PathVariable Long channelId,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "50") int size) {
-        List<MessageResponse> messages = messageService.getMessages(auth.getName(), channelId, page, size);
+            @RequestParam(defaultValue = "50") int size,
+            @RequestParam(required = false) Long afterId) {
+        List<MessageResponse> messages = afterId == null ? messageService.getMessages(auth.getName(), channelId, page, size)
+            : messageService.messagesAfter(auth.getName(), channelId, afterId, size);
         return ResponseEntity.ok(ApiResponse.success(messages));
     }
 

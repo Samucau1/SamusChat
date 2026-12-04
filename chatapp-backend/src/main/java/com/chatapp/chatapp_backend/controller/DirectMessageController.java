@@ -50,11 +50,12 @@ public class DirectMessageController {
 
     @GetMapping
     public ApiResponse<List<DirectMessage>> history(Authentication auth, @RequestParam String contact,
-            @RequestParam(defaultValue = "0") int page) {
+            @RequestParam(defaultValue = "0") int page, @RequestParam(required = false) Long afterId) {
         contact = identities.resolve(contact);
         validateContact(auth.getName(), contact);
-        if (page < 0) throw new IllegalArgumentException("Página inválida");
-        var history = messages.conversation(auth.getName(), contact, PageRequest.of(page, 50));
+        if (page < 0 || afterId != null && afterId < 0) throw new IllegalArgumentException("Página ou cursor invalido");
+        var history = afterId == null ? messages.conversation(auth.getName(), contact, PageRequest.of(page, 50))
+            : messages.after(auth.getName(),contact,afterId,PageRequest.of(0,50));
         var avatars = new java.util.HashMap<String, String>();
         for (var message : history) {
             String avatar = avatars.computeIfAbsent(message.getSenderEmail(), email -> users.findByEmail(email).map(com.chatapp.chatapp_backend.entity.User::getAvatarUrl).orElse(""));

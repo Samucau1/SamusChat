@@ -137,7 +137,9 @@ public class VoiceRoomService {
         own.setSeenAt(Instant.now());
         var sessions=calls.active(email).stream().filter(c->id.equals(c.getChannelId())).toList();
         for(var call:sessions) {if(call.getCaller().equals(email))call.setCallerSeen(Instant.now());else call.setCalleeSeen(Instant.now());}
-        var contacts=participants.stream().map(p->participant(p,users.findByEmail(p.getEmail()).orElseThrow())).toList();
+        var people = new HashMap<String,com.chatapp.chatapp_backend.entity.User>();
+        users.findByEmailIn(participants.stream().map(VoicePresence::getEmail).toList()).forEach(u -> people.put(u.getEmail(),u));
+        var contacts=participants.stream().map(p->participant(p,Objects.requireNonNull(people.get(p.getEmail())))).toList();
         return new Room(id,contacts,sessions.stream().map(CallService::view).toList(),6);
     }
     @Transactional

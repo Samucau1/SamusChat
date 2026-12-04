@@ -21,6 +21,7 @@ public class SecurityConfig {
 
     private final JwtFilter jwtFilter;
     private final RateLimitFilter rateLimitFilter;
+    private final com.chatapp.chatapp_backend.security.AuthenticatedTrafficFilter authenticatedTrafficFilter;
     private final ApiErrorWriter apiErrorWriter;
     private final com.chatapp.chatapp_backend.security.TransportSecurityFilter transportSecurityFilter;
 
@@ -50,7 +51,8 @@ public class SecurityConfig {
                 )
                 .addFilterBefore(rateLimitFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(transportSecurityFilter, RateLimitFilter.class)
-                .addFilterAfter(jwtFilter, RateLimitFilter.class);
+                .addFilterAfter(jwtFilter, RateLimitFilter.class)
+                .addFilterAfter(authenticatedTrafficFilter, JwtFilter.class);
 
         return http.build();
     }

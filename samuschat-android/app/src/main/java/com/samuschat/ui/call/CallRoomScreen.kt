@@ -20,11 +20,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 fun CallRoomScreen(model: CallViewModel, id: Long, name: String, onBack: () -> Unit) {
     val state by model.state.collectAsStateWithLifecycle()
     val videos by model.roomVideos.collectAsStateWithLifecycle()
+    val cameraVideos by model.roomCameraVideos.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) model.joinRoom(id, name) else model.permissionDenied()
     }
-    Surface(color = CallBackground, contentColor = androidx.compose.ui.graphics.Color.White, modifier = Modifier.fillMaxSize()) {
+    Surface(color = CallBackground, contentColor = MaterialTheme.colorScheme.onSurface, modifier = Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().systemBarsPadding().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row {
                 IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Voltar aos servidores") }
@@ -47,20 +48,30 @@ fun CallRoomScreen(model: CallViewModel, id: Long, name: String, onBack: () -> U
                         val link = room.sessions.firstOrNull { it.peer(model.email) == participant.email }
                         val engine = model.roomRtc
                         val local = participant.email == model.email
-                        val sharing = if (local) state.sharing else link?.id in state.roomSharing
-                        val track = if (local) engine?.localVideo else videos[link?.id]
+                        val camera = if (local) state.cameraEnabled else link?.id in state.roomCamera
+                        val primaryCamera = !local && link?.id in state.roomPrimaryCamera
+                        val sharing = if (local) state.sharing else link?.id in state.roomSharing && !(camera && primaryCamera)
+                        val cameraTrack = if (local) engine?.localCamera else if (primaryCamera) videos[link?.id] else cameraVideos[link?.id]
+                        val track = if (sharing) { if (local) engine?.localVideo else videos[link?.id] } else cameraTrack
+                        val muted = if (local) state.muted else state.roomMuted[link?.id] ?: (participant.muted == true)
                         CallParticipant(participant.username, when { local -> "Você • conectado"; link?.id in state.roomConnected -> "Conectado"; else -> "Conectando…" }, sharing,
                             avatarUrl = if (local) state.ownAvatarUrl else participant.avatarUrl,
-                            speaking = if (local) model.email in state.speaking && !state.muted else link?.id in state.speaking) {
-                            if (sharing && track != null && engine != null) {
-                                Text(if (local) "Sua tela • prévia" else "Tela de ${participant.username}", style = MaterialTheme.typography.labelMedium)
+                            muted = muted, camera = camera,
+                            speaking = !muted && if (local) model.email in state.speaking else link?.id in state.speaking) {
+                            if ((sharing || camera) && track != null && engine != null) {
+                                Text(if (sharing) { if (local) "Sua tela • prévia" else "Tela de ${participant.username}" } else { if (local) "Sua câmera" else "Câmera de ${participant.username}" }, style = MaterialTheme.typography.labelMedium)
                                 ScreenShareVideo(track, engine.egl.eglBaseContext,
                                     Modifier.fillMaxWidth().height(220.dp), local = local, name = participant.username, avatarUrl = participant.avatarUrl,
-                                    speaking = if (local) model.email in state.speaking && !state.muted else link?.id in state.speaking)
+                                    speaking = !muted && if (local) model.email in state.speaking else link?.id in state.speaking)
+                            }
+                            if (sharing && camera && cameraTrack != null && engine != null) {
+                                Text(if (local) "Sua câmera" else "Câmera de ${participant.username}", style = MaterialTheme.typography.labelMedium)
+                                ScreenShareVideo(cameraTrack, engine.egl.eglBaseContext, Modifier.fillMaxWidth().height(180.dp), local = local, name = participant.username)
                             }
                         }
                     }
                 }
+                state.notice?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 CallControls(model, connected = true)
             }
         }

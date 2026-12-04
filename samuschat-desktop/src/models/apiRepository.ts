@@ -11,11 +11,12 @@ export interface VoiceRoom { channelId: number; participants: VoiceParticipant[]
 export interface VoicePresence { channelId: number; participants: VoiceParticipant[] }
 export interface ApiMessage { editedAt?: string | null; recipientEmail?: string; id: number; content: string | null; senderEmail: string; senderUsername: string; senderAvatarUrl?: string; createdAt: string; attachmentUrl?: string; attachmentType?: string; attachmentName?: string; type?: string }
 export interface CallSession { id: string; caller: string; callee: string; state: string; offer: string | null; answer: string | null; channelId: number | null }
-export class ApiError extends Error { constructor(message: string, public status: number) { super(message); } }
+export class ApiError extends Error { constructor(message: string, public status: number, public retryAfterMs = 0) { super(message); } }
 export class ApiRepository {
   unreadDirect(signal?: AbortSignal) { return this.request<import('./directInbox').UnreadSummary[]>('/api/direct-messages/unread', {signal}); }
   readDirect(contact:string, throughId:number) { return this.post<number>(`/api/direct-messages/read?contact=${encodeURIComponent(contact)}&throughId=${throughId}`, {}); }
   private renewing: Promise<void> | null = null;
+  private retryUntil = new Map<string, number>();
   constructor(public token = '', public refreshToken = '', private onSession?: (session: {token: string; refreshToken: string}) => void) {}
   remember(token: string, refreshToken = '') {
     this.token = token; this.refreshToken = refreshToken;
@@ -45,12 +46,20 @@ export class ApiRepository {
     return this.renewing;
   }
   private async authenticatedFetch(path: string, init: RequestInit = {}, retry = true): Promise<Response> {
+    const bucket = path.startsWith('/api/calls') ? 'calls' : /\/api\/channels\/\d+\/call(?:\/|$)/.test(path) ? 'rooms' : 'general';
+    const wait = (this.retryUntil.get(bucket) ?? 0) - Date.now();
+    if (wait > 0) throw new ApiError('Aguardando o servidor liberar novas tentativas.', 429, wait);
     const headers = new Headers(init.headers);
     if (this.token) headers.set('Authorization', `Bearer ${this.token}`);
     if (init.body && !(init.body instanceof FormData)) headers.set('Content-Type', 'application/json');
     let response: Response;
-    try { response = await fetch(path, { ...init, headers, signal: init.signal ? AbortSignal.any([init.signal, AbortSignal.timeout(30000)]) : AbortSignal.timeout(30000) }); }
+    const timeout = init.body instanceof FormData ? 180000 : bucket === 'calls' || bucket === 'rooms' ? 10000 : 30000;
+    try { response = await fetch(path, { ...init, headers, signal: init.signal ? AbortSignal.any([init.signal, AbortSignal.timeout(timeout)]) : AbortSignal.timeout(timeout) }); }
     catch { throw new ApiError('Não foi possível acessar o servidor. Confira sua conexão e tente novamente.', 0); }
+    if (response.status === 429) {
+      const seconds = Number(response.headers.get('Retry-After') ?? response.headers.get('X-Rate-Limit-Retry-After') ?? '1');
+      this.retryUntil.set(bucket, Date.now() + (Number.isFinite(seconds) ? Math.max(1, Math.min(3600, seconds)) : 1) * 1000);
+    }
     if (response.status === 401 && retry && this.token && this.refreshToken &&
         (!path.startsWith('/api/auth/') || path === '/api/auth/logout' || path === '/api/auth/session')) {
       if (headers.get('Authorization') === `Bearer ${this.token}`) await this.renew();
@@ -127,9 +136,9 @@ export class ApiRepository {
   roomMedia(id: number, state: VoiceMediaState) { return this.request<boolean>(`/api/channels/${id}/call/media`, { method: 'PUT', body: JSON.stringify(state) }); }
   reconnectRoomPeer(id: number, sessionId: string) { return this.post<boolean>(`/api/channels/${id}/call/sessions/${encodeURIComponent(sessionId)}/reconnect`); }
   leaveCallRoom(id: number) { return this.post<string>(`/api/channels/${id}/call/leave`); }
-  history(conversation: { channelId?: number; contact?: string }, page = 0, signal?: AbortSignal) {
+  history(conversation: { channelId?: number; contact?: string }, page = 0, signal?: AbortSignal, afterId?: number) {
     const path = conversation.channelId !== undefined ? `/api/channels/${conversation.channelId}/messages?page=${page}&size=50` : `/api/direct-messages?contact=${encodeURIComponent(conversation.contact!)}&page=${page}`;
-    return this.request<ApiMessage[]>(path, { signal });
+    return this.request<ApiMessage[]>(path + (afterId === undefined ? '' : `&afterId=${afterId}`), { signal });
   }
   send(conversation: { channelId?: number; contact?: string }, content: string) {
     return this.post<ApiMessage>(conversation.channelId !== undefined ? `/api/channels/${conversation.channelId}/messages` : `/api/direct-messages?contact=${encodeURIComponent(conversation.contact!)}`, { content });

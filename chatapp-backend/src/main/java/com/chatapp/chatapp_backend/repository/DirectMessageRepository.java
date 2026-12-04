@@ -24,4 +24,6 @@ public interface DirectMessageRepository extends JpaRepository<DirectMessage, Lo
     int markRead(@Param("me") String me, @Param("contact") String contact, @Param("throughId") long throughId);
     @Query("select m from DirectMessage m where (m.senderEmail=:me and m.recipientEmail=:contact) or (m.senderEmail=:contact and m.recipientEmail=:me) order by m.id desc")
     List<DirectMessage> conversation(@Param("me") String me, @Param("contact") String contact, Pageable page);
+    @Query("select m from DirectMessage m where m.id > :afterId and ((m.senderEmail=:me and m.recipientEmail=:contact) or (m.senderEmail=:contact and m.recipientEmail=:me)) order by m.id asc")
+    List<DirectMessage> after(@Param("me") String me, @Param("contact") String contact, @Param("afterId") long afterId, Pageable page);
 }

@@ -164,15 +164,22 @@ export function useVoiceRoomController(api: ApiRepository, email: string, onErro
       if (connection.connectionState === 'failed') peer.failed = true;
       if (connection.connectionState === 'connected') retryAfter.current.delete(peer.email);
       if (connection.connectionState === 'connected') void applyVideo(peer).catch(errorRef.current);
+      if (['disconnected','failed'].includes(connection.connectionState)) setTimeout(() => {
+        const snapshot = current.current;
+        const latest = snapshot?.sessions.find(item => item.id === peer.id);
+        if (!active.current || peers.current.get(peer.id) !== peer || peer.signaling || !snapshot || !latest || !['disconnected','failed'].includes(connection.connectionState)) return;
+        peer.signaling = true;
+        void signal(latest, peer, snapshot.channelId).catch(() => { peer.failed = true; retryAfter.current.set(peer.email, Date.now() + 1000); }).finally(() => { peer.signaling = false; });
+      }, 1000);
     };
     return peer;
   }
   async function signal(session: CallSession, peer: Peer, channelId: number) {
     const { connection } = peer;
     const isCurrent = () => active.current && peers.current.get(session.id) === peer;
-    if (peer.failed || (peer.disconnectedAt && Date.now() - peer.disconnectedAt >= 10000)) {
+    if (peer.failed || (peer.disconnectedAt && Date.now() - peer.disconnectedAt >= 1000)) {
       if (Date.now() < (retryAfter.current.get(peer.email) ?? 0)) return;
-      retryAfter.current.set(peer.email, Date.now() + 15000);
+      retryAfter.current.set(peer.email, Date.now() + 20000);
       const fresh = await api.ice();
       if (!isCurrent()) return;
       ice.current = fresh;
@@ -201,13 +208,14 @@ export function useVoiceRoomController(api: ApiRepository, email: string, onErro
       peer.signaling = true;
       void signal(session, peer, snapshot.channelId).catch(problem => {
         if (peers.current.get(session.id) !== peer) return;
+        retryAfter.current.set(peer.email, Date.now() + 1000);
         if (!(problem instanceof ApiError) || [400, 409].includes(problem.status)) peer.failed = true;
       }).finally(() => { peer.signaling = false; });
     }
     setReconnecting([...peers.current.values()].some(peer => retryAfter.current.has(peer.email)));
   }
   useEffect(() => {
-    active.current = true; let alive = true; let timer: number; let delay = 1500;
+    active.current = true; let alive = true; let timer: number; let delay = 1000;
     const tick = async () => {
       if (!alive) return;
       if (!working.current && current.current) {
@@ -230,7 +238,7 @@ export function useVoiceRoomController(api: ApiRepository, email: string, onErro
               for (const { connection } of peers.current.values()) connection.setConfiguration({ ...connection.getConfiguration(), iceServers: fresh });
             }
           }
-          if (alive && generation === epoch.current) { sync(snapshot, generation); delay = 1500; }
+          if (alive && generation === epoch.current) { sync(snapshot, generation); delay = 1000; }
         }
         catch (problem) {
           if (alive && generation === epoch.current && problem instanceof ApiError && [400, 401, 403, 404].includes(problem.status)) {

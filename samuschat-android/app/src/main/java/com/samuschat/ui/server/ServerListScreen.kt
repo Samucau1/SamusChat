@@ -26,7 +26,7 @@ import com.samuschat.ui.theme.*
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ServerListScreen(viewModel: ServerViewModel, email: String, onChannelClick: (Long, String, String) -> Unit) {
+fun ServerListScreen(viewModel: ServerViewModel, email: String, visible: Boolean = true, onChannelClick: (Long, String, String) -> Unit) {
     val servers by viewModel.servers.collectAsStateWithLifecycle()
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
@@ -38,6 +38,10 @@ fun ServerListScreen(viewModel: ServerViewModel, email: String, onChannelClick: 
     var query by rememberSaveable { mutableStateOf("") }
     var inviteId by rememberSaveable { mutableStateOf("") }
     val current = servers.firstOrNull { it.id == selectedId } ?: servers.firstOrNull()
+    val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as com.samuschat.SamusChatApplication
+    val presence = rememberVoicePresence(app, current?.id, visible)
+    var viewing by remember { mutableStateOf<com.samuschat.ui.call.CallContact?>(null) }
+    viewing?.let { person -> PublicProfileSheet(app, person.email, person) { viewing = null } }
     val results = remember(servers, query) { findServers(servers, query) }
     val openSheet: (String) -> Unit = { viewModel.error.value = null; sheet = it }
 
@@ -84,7 +88,7 @@ fun ServerListScreen(viewModel: ServerViewModel, email: String, onChannelClick: 
             }
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 AppearanceImage(current?.backgroundUrl, null, Modifier.matchParentSize())
-                Column(Modifier.fillMaxSize().background(ChatBackground.copy(alpha = 0.92f))) {
+                Column(Modifier.fillMaxSize().background(appBackgroundGradient())) {
                 if (current != null) {
                     AppearanceImage(current.bannerUrl, "Capa do servidor", Modifier.fillMaxWidth().height(if (current.bannerUrl == null) 0.dp else 100.dp))
                     Box(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(appearanceColor(current.accentColor, Color(0xFF252A68)).copy(alpha = 0.65f), PanelBackground)))
@@ -98,11 +102,11 @@ fun ServerListScreen(viewModel: ServerViewModel, email: String, onChannelClick: 
                             if (current.myRole == "ADMIN" || current.ownerEmail == email) current.inviteCode?.let { Text("Código do servidor: $it", style = MaterialTheme.typography.labelMedium) }
                         }
                     }
-                    if (current.ownerEmail == email) TextButton(onClick = { viewModel.error.value = null; appearanceOpen = true }, enabled = !busy) { Text("Personalizar servidor") }
+                    if (current.myRole == "ADMIN" || current.ownerEmail == email) TextButton(onClick = { viewModel.error.value = null; appearanceOpen = true }, enabled = !busy) { Text("Personalizar servidor") }
                     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("CANAIS", Modifier.weight(1f), style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (current.ownerEmail == email) IconButton(onClick = { name = ""; channelType = "TEXT"; openSheet("channel") }, enabled = !busy) {
+                        if (current.myRole == "ADMIN" || current.ownerEmail == email) IconButton(onClick = { name = ""; channelType = "TEXT"; openSheet("channel") }, enabled = !busy) {
                             Icon(Icons.Default.Add, "Criar canal")
                         }
                         IconButton(onClick = { viewModel.refresh() }, enabled = !busy) {
@@ -128,12 +132,20 @@ fun ServerListScreen(viewModel: ServerViewModel, email: String, onChannelClick: 
                         }
                         item { Text("CANAIS DE CHAMADA", Modifier.padding(12.dp), style = MaterialTheme.typography.labelSmall) }
                         items(current.channels.filter { it.type == "VOICE" }, key = { it.id }) { channel ->
+                            Column {
                             Surface(onClick = { onChannelClick(channel.id, channel.name, channel.type) }, modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp), color = ChatBackground, shape = RoundedCornerShape(8.dp)) {
                                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Icon(Icons.Default.Phone, null)
                                     Text(channel.name, Modifier.weight(1f).padding(start = 12.dp), style = MaterialTheme.typography.titleMedium)
                                     Icon(Icons.Default.KeyboardArrowRight, null)
                                 }
+                            }
+                            val participants = presence.firstOrNull { it.channelId == channel.id }?.participants.orEmpty()
+                            participants.chunked(4).forEach { row ->
+                                Row(Modifier.fillMaxWidth().padding(start = 12.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    row.forEach { person -> VoiceAvatar(person) { viewing = person } }
+                                }
+                            }
                             }
                         }
                         if (current.channels.none { it.type == "VOICE" }) item { Text("Nenhum canal de chamada ainda.", Modifier.padding(12.dp)) }

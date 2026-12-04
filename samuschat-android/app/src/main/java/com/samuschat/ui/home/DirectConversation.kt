@@ -1,6 +1,7 @@
 package com.samuschat.ui.home
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -33,9 +34,21 @@ fun DirectConversation(app: SamusChatApplication, email: String, contact: CallCo
     var oldestPage by remember { mutableStateOf(0) }
     var hasOlder by remember { mutableStateOf(false) }
     var live by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf<DirectMessage?>(null) }
+    var profile by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val session by app.tokens.session.collectAsStateWithLifecycle(initialValue = null)
+    profile?.let { id -> com.samuschat.ui.components.PublicProfileSheet(app, id) { profile = null } }
+    editing?.let { message -> com.samuschat.ui.components.MessageEditDialog(message.content, { editing = null }) { content ->
+        sending = true
+        scope.launch {
+            try { messages = mergeDirectMessages(messages, listOf(app.api.editDirectMessage(app.tokens.authorization(), message.id, contact.email, MessageRequest(content)).data())); error = null }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) { error = failure.message ?: "Não foi possível editar a mensagem." }
+            finally { sending = false }
+        }
+    } }
     fun merge(incoming: List<DirectMessage>) {
         messages = mergeDirectMessages(messages, incoming)
     }
@@ -46,6 +59,14 @@ fun DirectConversation(app: SamusChatApplication, email: String, contact: CallCo
             val backoff = RecoveryBackoff()
             suspend fun sync() = recovery.run {
                 try {
+                    var cursor = messages.maxOfOrNull { it.id } ?: 0L
+                    if (cursor > 0) do {
+                        val missed = app.api.directMessages(app.tokens.authorization(), contact.email, 0, cursor).data()
+                        merge(missed)
+                        val next = missed.maxOfOrNull { it.id } ?: cursor
+                        if (next <= cursor || missed.size < 50) break
+                        cursor = next
+                    } while (true)
                     val latest = app.api.directMessages(app.tokens.authorization(), contact.email, 0).data()
                     merge(latest)
                     if (oldestPage == 0) hasOlder = latest.size == 50
@@ -86,11 +107,13 @@ fun DirectConversation(app: SamusChatApplication, email: String, contact: CallCo
         LazyColumn(Modifier.weight(1f), reverseLayout = true, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items(messages, key = { it.id }) { message ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = if (message.senderEmail == email) Arrangement.End else Arrangement.Start) {
-                    com.samuschat.ui.components.InitialAvatar(message.senderUsername, url = message.senderAvatarUrl)
+                    com.samuschat.ui.components.InitialAvatar(message.senderUsername, Modifier.clickable { profile = message.senderEmail }, url = message.senderAvatarUrl)
                     Surface(color = if (message.senderEmail == email) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
                         Column(Modifier.widthIn(max = 280.dp).padding(12.dp)) {
                             Text(message.content)
                             Text(message.createdAt.drop(11).take(5), style = MaterialTheme.typography.labelSmall)
+                            if (message.editedAt != null) Text("editada", style = MaterialTheme.typography.labelSmall)
+                            if (message.senderEmail == email) TextButton(onClick = { editing = message }, enabled = !sending) { Text("Editar") }
                         }
                     }
                 }

@@ -15,6 +15,7 @@ export function useChatController(api: ApiRepository, user: User, setUser: (user
   const [serverId, setServerId] = useState<number | null>(null);
   const [conversation, setConversation] = useState<Conversation | null>(null);
   const [messages, setMessages] = useState<ApiMessage[]>([]);
+  const messagesCursor = useRef(0); messagesCursor.current = messages.reduce((max, item) => Math.max(max, item.id), 0);
   const [draft, setDraft] = useState('');
   const [query, setQuery] = useState('');
   const [profileOpen, setProfileOpen] = useState(false);
@@ -127,12 +128,23 @@ export function useChatController(api: ApiRepository, user: User, setUser: (user
     directInbox.dismissNotice();
   }
   useEffect(() => {
-    setMessages([]); setPage(0); setHasOlder(false);
+    messagesCursor.current = 0; setMessages([]); setPage(0); setHasOlder(false);
     if (!conversation) { setLoading(false); setConnection('Disponível'); return; }
     const current = conversation; const abort = new AbortController();
     let alive = true; let connected = false; let initial = true;
     const sync = async (initial = false) => {
-      try { const items = await api.history(current, 0, abort.signal); if (alive) { setMessages(previous => mergeApiMessages(previous, items)); if (initial) setHasOlder(items.length === 50); } }
+      try {
+        let cursor = messagesCursor.current;
+        if (cursor > 0) while (alive) {
+          const missed = await api.history(current, 0, abort.signal, cursor);
+          if (!alive) return;
+          setMessages(previous => mergeApiMessages(previous, missed));
+          const next = Math.max(cursor, ...missed.map(item => item.id));
+          if (next <= cursor || missed.length < 50) break;
+          cursor = next;
+        }
+        const items = await api.history(current, 0, abort.signal); if (alive) { setMessages(previous => mergeApiMessages(previous, items)); if (initial) setHasOlder(items.length === 50); }
+      }
       catch (problem) { if (alive) { setConnection('Sem conexão'); errorRef.current(problem); } }
       finally { if (alive && initial) setLoading(false); }
     };

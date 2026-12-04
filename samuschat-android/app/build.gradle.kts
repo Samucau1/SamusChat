@@ -4,7 +4,7 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
-if (file("google-services.json").exists()) { apply(plugin = "com.google.gms.google-services") }
+if (file("google-services.json").exists() && !providers.gradleProperty("skipGoogleServices").getOrElse("false").toBoolean()) { apply(plugin = "com.google.gms.google-services") }
 android {
     namespace = "com.samuschat"
     compileSdk = 35
@@ -13,8 +13,8 @@ android {
         manifestPlaceholders["appLabel"] = "SamusChat"
         minSdk = 26
         targetSdk = 35
-        versionCode = 14
-        versionName = "1.4.7-beta"
+        versionCode = 16
+        versionName = "1.5.1-beta"
         val apiUrl = providers.gradleProperty("apiBaseUrl").getOrElse("https://samuschat-beta.onrender.com/")
         val parsedApiUrl = URI(apiUrl)
         require(parsedApiUrl.scheme in listOf("http", "https") && parsedApiUrl.host != null && parsedApiUrl.userInfo == null && parsedApiUrl.query == null && parsedApiUrl.fragment == null && apiUrl.endsWith('/'))

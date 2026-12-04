@@ -15,6 +15,7 @@ public class CallController {
     public record Action(String action,String sdp) {}
     @GetMapping("/contacts") public ApiResponse<List<CallService.Contact>> contacts(Authentication a){return ApiResponse.success(service.contacts(a.getName()));}
     @GetMapping("/ice") public ApiResponse<List<IceConfiguration.Server>> ice(Authentication a){return ApiResponse.success(ice.servers(a.getName()));}
+    @GetMapping("/ice/status") public ApiResponse<IceConfiguration.Status> iceStatus(Authentication a){return ApiResponse.success(ice.status());}
     @GetMapping public ApiResponse<List<CallService.View>> current(Authentication a){return ApiResponse.success(service.current(a.getName()));}
     @GetMapping("/{id}") public ApiResponse<CallService.View> get(@PathVariable String id,Authentication a){return ApiResponse.success(service.get(id,a.getName()));}
     @PostMapping public ApiResponse<CallService.View> invite(@RequestBody Invite r,Authentication a){return ApiResponse.success(service.invite(a.getName(),identities.resolve(r.callee()),r.requestId()));}

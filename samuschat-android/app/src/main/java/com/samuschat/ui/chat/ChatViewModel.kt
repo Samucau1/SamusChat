@@ -13,11 +13,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.drop
+import com.samuschat.util.networkChanges
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import android.net.Uri
 import com.samuschat.data.repository.SelectedAttachment
 import com.samuschat.data.repository.ApiFailure
+import com.samuschat.data.repository.data
 import com.samuschat.data.repository.inspectAttachment
 import com.samuschat.data.repository.withAttachmentPart
 import okhttp3.MediaType.Companion.toMediaType
@@ -61,13 +64,21 @@ class ChatViewModel(app: SamusChatApplication, private val channelId: Long) : Ap
                         onOpen = { opened(); socketLive = true; connectionError.value = null; backoff.reset(); refresh() },
                         onError = { socketLive = false; connectionError.value = it; closed() })
                 }
-            }, disconnect = { socketLive = false; socket.disconnect() })
+            }, disconnect = { socketLive = false; socket.disconnect() }, changes = networkChanges(app).drop(1))
         }
         refresh()
     }
     fun refresh() = viewModelScope.launch {
         recovery.run {
             try {
+                var cursor = messages.value.maxOfOrNull { it.id } ?: 0L
+                if (cursor > 0) do {
+                    val missed = app.api.messages(app.tokens.authorization(), channelId, 0, Constants.PAGE_SIZE, cursor).data()
+                    messages.update { mergeMessages(it, missed) }
+                    val next = missed.maxOfOrNull { it.id } ?: cursor
+                    if (next <= cursor || missed.size < Constants.PAGE_SIZE) break
+                    cursor = next
+                } while (true)
                 val history = app.messages.history(channelId, 0)
                 messages.update { mergeMessages(it, history) }
                 if (page <= 1) { page = 1; hasMore.value = history.size == Constants.PAGE_SIZE }
@@ -83,6 +94,11 @@ class ChatViewModel(app: SamusChatApplication, private val channelId: Long) : Ap
         val history = app.messages.history(channelId, page)
         messages.update { mergeMessages(it, history) }
         page++; hasMore.value = history.size == Constants.PAGE_SIZE
+    }
+    fun edit(id: Long, content: String) = runTask {
+        require(content.isNotBlank() && content.length <= 2000) { "Use uma mensagem de 1 a 2000 caracteres." }
+        val updated = app.api.editMessage(app.tokens.authorization(), channelId, id, MessageRequest(content)).data()
+        messages.update { mergeMessages(it, listOf(updated)) }
     }
     fun send(content: String, onSuccess: () -> Unit) = runTask {
         check(!selectingAttachment.value) { "Aguarde a seleção do anexo." }

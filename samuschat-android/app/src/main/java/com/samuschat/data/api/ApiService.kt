@@ -5,6 +5,11 @@ import retrofit2.Response
 import retrofit2.http.*
 
 interface ApiService {
+    @PUT("api/channels/{id}/messages/{messageId}") suspend fun editMessage(@Header("Authorization") token: String, @Path("id") id: Long, @Path("messageId") messageId: Long, @Body content: MessageRequest): Response<ApiResponse<Message>>
+    @PUT("api/direct-messages/{id}") suspend fun editDirectMessage(@Header("Authorization") token: String, @Path("id") id: Long, @Query("contact") contact: String, @Body content: MessageRequest): Response<ApiResponse<DirectMessage>>
+    @GET("api/friends/profiles/{id}") suspend fun publicProfile(@Header("Authorization") token: String, @Path("id") id: String): Response<ApiResponse<FriendProfile>>
+    @GET("api/servers/{id}/voice-presence") suspend fun voicePresence(@Header("Authorization") token: String, @Path("id") id: Long): Response<ApiResponse<List<com.samuschat.ui.call.VoicePresence>>>
+    @PUT("api/channels/{id}/call/media") suspend fun roomMedia(@Header("Authorization") token: String, @Path("id") id: Long, @Body state: com.samuschat.ui.call.VoiceMediaState): Response<ApiResponse<Boolean>>
     @GET("api/friends") suspend fun friends(@Header("Authorization") token: String): Response<ApiResponse<List<FriendProfile>>>
     @GET("api/friends/search") suspend fun searchFriends(@Header("Authorization") token: String, @Query("q") query: String): Response<ApiResponse<List<FriendProfile>>>
     @POST("api/friends/{id}/request") suspend fun requestFriend(@Header("Authorization") token: String, @Path("id") id: String): Response<ApiResponse<FriendProfile>>
@@ -25,7 +30,7 @@ interface ApiService {
     @POST("api/channels/{id}/upload")
     suspend fun uploadAttachment(@Header("Authorization") token: String, @Path("id") id: Long,
         @Part file: okhttp3.MultipartBody.Part, @Part("content") content: okhttp3.RequestBody?): Response<ApiResponse<Message>>
-    @GET("api/direct-messages") suspend fun directMessages(@Header("Authorization") token: String, @Query("contact") contact: String, @Query("page") page: Int): Response<ApiResponse<List<DirectMessage>>>
+    @GET("api/direct-messages") suspend fun directMessages(@Header("Authorization") token: String, @Query("contact") contact: String, @Query("page") page: Int, @Query("afterId") afterId: Long? = null): Response<ApiResponse<List<DirectMessage>>>
     @POST("api/direct-messages") suspend fun sendDirectMessage(@Header("Authorization") token: String, @Query("contact") contact: String, @Body request: MessageRequest): Response<ApiResponse<DirectMessage>>
     @POST("api/auth/password/request") suspend fun requestRecovery(@Body request: RecoveryEmail): Response<ApiResponse<String>>
     @POST("api/auth/password/verify") suspend fun verifyRecovery(@Body request: RecoveryCode): Response<ApiResponse<ResetAuthorization>>
@@ -51,7 +56,7 @@ interface ApiService {
     @POST("api/servers") suspend fun createServer(@Header("Authorization") token: String, @Body request: ServerRequest): Response<ApiResponse<Server>>
     @POST("api/servers/join") suspend fun join(@Header("Authorization") token: String, @Body request: ServerJoinRequest): Response<ApiResponse<String>>
     @GET("api/servers/{id}/members") suspend fun members(@Header("Authorization") token: String, @Path("id") id: Long): Response<ApiResponse<List<MemberResponse>>>
-    @GET("api/channels/{id}/messages") suspend fun messages(@Header("Authorization") token: String, @Path("id") id: Long, @Query("page") page: Int, @Query("size") size: Int): Response<ApiResponse<List<Message>>>
+    @GET("api/channels/{id}/messages") suspend fun messages(@Header("Authorization") token: String, @Path("id") id: Long, @Query("page") page: Int, @Query("size") size: Int, @Query("afterId") afterId: Long? = null): Response<ApiResponse<List<Message>>>
     @POST("api/channels/{id}/messages") suspend fun send(@Header("Authorization") token: String, @Path("id") id: Long, @Body request: MessageRequest): Response<ApiResponse<Message>>
     @DELETE("api/channels/{id}/messages/{messageId}") suspend fun delete(@Header("Authorization") token: String, @Path("id") id: Long, @Path("messageId") messageId: Long): Response<ApiResponse<Unit>>
     @POST("api/devices/register") suspend fun registerDevice(@Header("Authorization") token: String, @Body request: DeviceTokenRequest): Response<ApiResponse<Unit>>

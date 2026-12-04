@@ -3,6 +3,9 @@ package com.samuschat.util
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlin.random.Random
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.collect
 
 class RecoveryBackoff(private val base: Long = 3000, private val cap: Long = 30000,
                       private val random: () -> Double = { Random.nextDouble() }) {
@@ -30,10 +33,14 @@ class CoalescingRecovery {
 /** Never replace a connecting socket; bound the handshake and cancel on lifecycle stop. */
 suspend fun maintainConnection(connect: suspend (opened: () -> Unit, closed: () -> Unit) -> Unit,
                                disconnect: () -> Unit,
-                               backoff: RecoveryBackoff = RecoveryBackoff()) = coroutineScope {
+                               backoff: RecoveryBackoff = RecoveryBackoff(base = 500, cap = 1000),
+                               changes: Flow<Unit> = emptyFlow()) = coroutineScope {
+    var invalidate: () -> Unit = {}
+    launch { changes.collect { invalidate() } }
     while (isActive) {
         val opened = CompletableDeferred<Boolean>()
         val closed = CompletableDeferred<Unit>()
+        invalidate = { opened.complete(false); closed.complete(Unit) }
         try {
             connect({ opened.complete(true) }, { opened.complete(false); closed.complete(Unit) })
             if (withTimeoutOrNull(10000) { opened.await() } == true) {
@@ -42,7 +49,7 @@ suspend fun maintainConnection(connect: suspend (opened: () -> Unit, closed: () 
             }
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { /* Retry transport failures within the bounded loop. */ }
-        finally { disconnect() }
+        finally { invalidate = {}; disconnect() }
         delay(backoff.next())
     }
 }

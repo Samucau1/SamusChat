@@ -10,6 +10,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.collect
+import com.samuschat.util.networkChanges
 import org.webrtc.VideoTrack
 import java.util.UUID
 
@@ -20,14 +23,19 @@ data class CallUiState(
     val ownAvatarUrl: String? = null, val speaking: Set<String> = emptySet(),
     val remoteSharing: Boolean = false, val error: String? = null, val notice: String? = null,
     val cameraEnabled: Boolean = false, val remoteCamera: Boolean = false,
-    val room: CallRoom? = null, val roomName: String = "", val roomConnected: Set<String> = emptySet(), val roomSharing: Set<String> = emptySet()
+    val pushToTalk: Boolean = false, val remoteMuted: Boolean = false,
+    val room: CallRoom? = null, val roomName: String = "", val roomConnected: Set<String> = emptySet(), val roomSharing: Set<String> = emptySet(),
+    val roomCamera: Set<String> = emptySet(), val roomPrimaryCamera: Set<String> = emptySet(), val roomMuted: Map<String, Boolean> = emptyMap()
 )
 
 class CallViewModel(private val app: SamusChatApplication, val email: String) : ViewModel() {
-    private val mutable = MutableStateFlow(CallUiState())
+    private val preferences = app.getSharedPreferences("call_controls", android.content.Context.MODE_PRIVATE)
+    private val mutable = MutableStateFlow(CallUiState(pushToTalk = preferences.getBoolean("push_to_talk", false), muted = preferences.getBoolean("push_to_talk", false)))
     val state = mutable.asStateFlow()
     val remoteVideo = MutableStateFlow<VideoTrack?>(null)
     val roomVideos = MutableStateFlow<Map<String, VideoTrack>>(emptyMap())
+    val roomCameraVideos = MutableStateFlow<Map<String, VideoTrack>>(emptyMap())
+    private var lastMediaState: Pair<Long, VoiceMediaState>? = null
     var roomRtc: RoomRtc? = null; private set
     var rtc: RtcCall? = null; private set
     private val mutex = Mutex()
@@ -43,10 +51,22 @@ class CallViewModel(private val app: SamusChatApplication, val email: String) : 
     private var acceptedLocally = false
     private var dismissedId: String? = null
     private var connectionTimer: Job? = null
+    private val wake = Channel<Unit>(Channel.CONFLATED)
+    private val mediaJobs = mutableMapOf<String, Job>()
+    private val roomNegotiations = kotlinx.coroutines.sync.Semaphore(2)
+    private var mediaEpoch = 0L
+    private var signalingPauseUntil = 0L
     private var poll: Job
 
     init {
         refreshContacts()
+        viewModelScope.launch {
+            networkChanges(app).collect {
+                // libwebrtc observes interfaces itself; wake our signaling immediately too.
+                if (rtc != null && !mutable.value.connected) restartRequested = true
+                wake.trySend(Unit)
+            }
+        }
         viewModelScope.launch {
             val gates = mutableMapOf<String, SpeakingGate>()
             fun update(id: String, level: Double, muted: Boolean = false) {
@@ -58,21 +78,21 @@ class CallViewModel(private val app: SamusChatApplication, val email: String) : 
             while (isActive) {
                 val direct = rtc
                 direct?.sampleVoice { local, remote -> if (rtc === direct) {
-                    update(email, local, mutable.value.muted); update("remote", remote)
+                    update(email, local, mutable.value.muted); update("remote", remote, mutable.value.remoteMuted)
                 } }
                 val room = roomRtc
                 room?.sampleVoice { id, local, remote -> if (roomRtc === room) {
-                    update(email, local, mutable.value.muted); update(id, remote)
+                    update(email, local, mutable.value.muted); update(id, remote, mutable.value.roomMuted[id] == true)
                 } }
                 if (direct == null && room == null) { gates.clear(); if (mutable.value.speaking.isNotEmpty()) mutable.value = mutable.value.copy(speaking = emptySet()) }
-                delay(150)
+                delay(250)
             }
         }
         poll = viewModelScope.launch {
             var contactsAt = System.currentTimeMillis()
             while (isActive) {
                 if (foreground && System.currentTimeMillis() - contactsAt >= 15000) { refreshContacts(); contactsAt = System.currentTimeMillis() }
-                if (foreground || mutable.value.call != null || mutable.value.room != null) {
+                if ((foreground || mutable.value.call != null || mutable.value.room != null) && android.os.SystemClock.elapsedRealtime() >= signalingPauseUntil) {
                     try {
                         mutex.withLock {
                             val token = app.tokens.authorization()
@@ -83,7 +103,19 @@ class CallViewModel(private val app: SamusChatApplication, val email: String) : 
                                     if (e.message != "Entre no canal primeiro" || mutable.value.room?.channelId != room.channelId) throw e
                                     app.api.joinCallRoom(token, room.channelId).data()
                                 }
-                                if (mutable.value.room?.channelId == room.channelId) handleRoom(snapshot)
+                                if (mutable.value.room?.channelId == room.channelId) {
+                                    handleRoom(snapshot)
+                                    val state = mutable.value
+                                    val media = VoiceMediaState(state.muted, state.cameraEnabled, state.sharing)
+                                    if (lastMediaState != (room.channelId to media)) {
+                                        try { app.api.roomMedia(token, room.channelId, media).data(); lastMediaState = room.channelId to media }
+                                        catch (failure: com.samuschat.data.repository.ApiFailure) {
+                                            if (failure.status !in listOf(404,405)) throw failure
+                                            lastMediaState = room.channelId to media
+                                            mutable.value = mutable.value.copy(notice = "Atualize o servidor para sincronizar os indicadores de mídia.")
+                                        }
+                                    }
+                                }
                                 lastSuccess = System.currentTimeMillis()
                                 return@withLock
                             }
@@ -95,6 +127,7 @@ class CallViewModel(private val app: SamusChatApplication, val email: String) : 
                         }
                     } catch (cancelled: CancellationException) { throw cancelled }
                     catch (error: Exception) {
+                        honorRetryAfter(error)
                         val state = mutable.value
                         val transient = error is java.io.IOException || error is com.samuschat.data.repository.ApiFailure &&
                             (error.status == 429 || error.status in 500..599)
@@ -104,11 +137,11 @@ class CallViewModel(private val app: SamusChatApplication, val email: String) : 
                         } else if (foreground) mutable.value = mutable.value.copy(error = error.message ?: "Falha ao atualizar chamadas")
                     }
                 }
-                delay(if (mutable.value.call == null && mutable.value.room == null) 5000 else 2000)
+                withTimeoutOrNull(if (!foreground && mutable.value.call == null && mutable.value.room == null) 5000 else CallRecovery.POLL_MS) { wake.receive() }
             }
         }
     }
-    fun foreground(value: Boolean) { foreground = value }
+    fun foreground(value: Boolean) { foreground = value; if (!value) releaseTalk() }
     fun refreshContacts() = viewModelScope.launch {
         try {
             val contacts = app.api.callContacts(app.tokens.authorization()).data()
@@ -173,7 +206,32 @@ class CallViewModel(private val app: SamusChatApplication, val email: String) : 
         app.startForegroundService(Intent(app, CallMediaService::class.java).putExtra("screen", screen).putExtra("camera", camera))
         check(withTimeoutOrNull(5000) { ready.await(); true } == true) { "Não foi possível iniciar o serviço de chamada" }
     }
-    private suspend fun handle(call: CallSession) {
+    private fun mediaTask(key: String, valid: () -> Boolean, work: suspend () -> Unit) {
+        if (android.os.SystemClock.elapsedRealtime() < signalingPauseUntil) return
+        if (mediaJobs[key]?.isActive == true) return
+        val epoch = mediaEpoch
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            try { if (epoch == mediaEpoch && valid()) work() }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) {
+                honorRetryAfter(failure)
+                if (epoch == mediaEpoch && valid()) mutable.value = mutable.value.copy(notice = "Reconectando…", error = failure.message)
+            }
+        }
+        mediaJobs[key] = job
+        job.start()
+    }
+    private fun honorRetryAfter(failure: Exception) {
+        if (failure is com.samuschat.data.repository.ApiFailure && failure.status == 429)
+            signalingPauseUntil = maxOf(signalingPauseUntil, android.os.SystemClock.elapsedRealtime() + maxOf(1000, failure.retryAfterMs))
+    }
+    private fun handle(call: CallSession) {
+        if (call.ended) { finish(when (call.state) { "DECLINED" -> "Chamada recusada"; "EXPIRED" -> "Chamada expirou"; else -> "Chamada encerrada" }); return }
+        mutable.value = mutable.value.copy(call = call, error = null)
+        if (call.state == "RINGING") return
+        mediaTask("direct:${call.id}", { mutable.value.call?.id == call.id }) { progressCall(call) }
+    }
+    private suspend fun progressCall(call: CallSession) {
         if (call.ended) { finish(when (call.state) { "DECLINED" -> "Chamada recusada"; "EXPIRED" -> "Chamada expirou"; else -> "Chamada encerrada" }); return }
         mutable.value = mutable.value.copy(call = call, error = null)
         if (call.state == "RINGING") return
@@ -183,6 +241,7 @@ class CallViewModel(private val app: SamusChatApplication, val email: String) : 
         }
         if (rtc == null) {
             val ice = app.api.callIce(app.tokens.authorization()).data()
+            if (mutable.value.call?.id != call.id) return
             service()
             rtc = RtcCall(app, ice, call.caller == email,
                 onConnection = { connected ->
@@ -195,6 +254,7 @@ class CallViewModel(private val app: SamusChatApplication, val email: String) : 
                 onRemoteSharing = { mutable.value = mutable.value.copy(remoteSharing = it) },
                 onSharingStopped = { mutable.value = mutable.value.copy(sharing = false, deviceAudio = false) },
                 onRemoteCamera = { mutable.value = mutable.value.copy(remoteCamera = it) },
+                onRemoteMuted = { mutable.value = mutable.value.copy(remoteMuted = it) },
                 onCameraStopped = { message -> mutable.value = mutable.value.copy(cameraEnabled = false, error = message) })
             nextIce = android.os.SystemClock.elapsedRealtime() + 45 * 60000
             // Apply controls selected while the private call was still ringing.
@@ -205,8 +265,9 @@ class CallViewModel(private val app: SamusChatApplication, val email: String) : 
         val engine = rtc ?: return
         val now = android.os.SystemClock.elapsedRealtime()
         if (restartRequested && call.answer != null && now >= nextRestart) {
-            nextRestart = now + 20000
-            app.api.callAction(app.tokens.authorization(), call.id, CallAction("restart", call.answer)).data()
+            nextRestart = now + CallRecovery.NEGOTIATION_MS
+            try { app.api.callAction(app.tokens.authorization(), call.id, CallAction("restart", call.answer)).data() }
+            catch (failure: Exception) { nextRestart = android.os.SystemClock.elapsedRealtime() + CallRecovery.REACTION_MS; throw failure }
             return
         }
         val restarting = call.state == "ACTIVE" && call.answer == null
@@ -246,7 +307,32 @@ class CallViewModel(private val app: SamusChatApplication, val email: String) : 
                 }, onVideo = { peer, track -> roomVideos.value = roomVideos.value + (peer to track) },
                 onRemoteSharing = { peer, shared -> val previous = mutable.value.roomSharing; mutable.value = mutable.value.copy(roomSharing = if (shared) previous + peer else previous - peer) },
                 onFailure = { message -> mutable.value = mutable.value.copy(error = message) },
-                onSharingStopped = { mutable.value = mutable.value.copy(sharing = false) })
+                onSharingStopped = { mutable.value = mutable.value.copy(sharing = false, deviceAudio = false) },
+                onRemoteCamera = { peer, enabled, primary ->
+                    val state = mutable.value
+                    mutable.value = state.copy(roomCamera = if (enabled) state.roomCamera + peer else state.roomCamera - peer,
+                        roomPrimaryCamera = if (primary) state.roomPrimaryCamera + peer else state.roomPrimaryCamera - peer)
+                },
+                onRemoteMuted = { peer, muted -> mutable.value = mutable.value.copy(roomMuted = mutable.value.roomMuted + (peer to muted)) },
+                onCameraVideo = { peer, track -> roomCameraVideos.value = roomCameraVideos.value + (peer to track) },
+                onCameraStopped = { message -> mutable.value = mutable.value.copy(cameraEnabled = false, error = message) },
+                onUpgrade = { peer -> viewModelScope.launch {
+                    try { mutex.withLock {
+                        val active = mutable.value.room
+                        if (active != null && active.sessions.any { it.id == peer }) app.api.reconnectRoomPeer(app.tokens.authorization(), active.channelId, peer).data()
+                    } } catch (cancelled: CancellationException) { throw cancelled }
+                    catch (_: Exception) { mutable.value = mutable.value.copy(notice = "Reconectando o vídeo do canal…") }
+                } }, onRecovery = { id ->
+                    val snapshot = mutable.value.room
+                    val engine = roomRtc
+                    val session = snapshot?.sessions?.firstOrNull { it.id == id }
+                    if (snapshot != null && session != null && engine != null) {
+                        val link = engine.link(id, session.caller == email, session.peer(email))
+                        mediaTask("room:$id", { roomRtc === engine && !link.disposed }) { progressRoomPeer(snapshot, session, engine, link) }
+                    }
+                })
+            roomRtc?.mute(mutable.value.muted)
+            roomRtc?.speaker(mutable.value.speaker)
             nextIce = android.os.SystemClock.elapsedRealtime() + 45 * 60000
             handleRoom(room)
         } catch (e: Exception) {
@@ -259,8 +345,11 @@ class CallViewModel(private val app: SamusChatApplication, val email: String) : 
         mutable.value = mutable.value.copy(room = room, error = null)
         val ids = room.sessions.map { it.id }.toSet()
         roomVideos.value = roomVideos.value.filterKeys { it in ids }
-        mutable.value = mutable.value.copy(roomConnected = mutable.value.roomConnected.intersect(ids), roomSharing = mutable.value.roomSharing.intersect(ids))
+        roomCameraVideos.value = roomCameraVideos.value.filterKeys { it in ids }
+        mutable.value = mutable.value.copy(roomConnected = mutable.value.roomConnected.intersect(ids), roomSharing = mutable.value.roomSharing.intersect(ids),
+            roomCamera = mutable.value.roomCamera.intersect(ids), roomPrimaryCamera = mutable.value.roomPrimaryCamera.intersect(ids), roomMuted = mutable.value.roomMuted.filterKeys { it in ids })
         engine.retain(ids)
+        mediaJobs.keys.filter { it.startsWith("room:") && it.removePrefix("room:") !in ids }.toList().forEach { mediaJobs.remove(it)?.cancel() }
         val now = android.os.SystemClock.elapsedRealtime()
         if (now >= nextIce) {
             val fresh = app.api.callIce(app.tokens.authorization()).data()
@@ -268,27 +357,54 @@ class CallViewModel(private val app: SamusChatApplication, val email: String) : 
             engine.refreshIce(fresh); nextIce = now + 45 * 60000
         }
         for (call in room.sessions) {
-            val link = engine.link(call.id, call.caller == email)
+            val link = engine.link(call.id, call.caller == email, call.peer(email))
+            mediaTask("room:${call.id}", { roomRtc === engine && !link.disposed }) {
+                roomNegotiations.acquire()
+                try {
+                    if (roomRtc !== engine || link.disposed) return@mediaTask
+                    progressRoomPeer(room, call, engine, link)
+                } finally { roomNegotiations.release() }
+            }
+        }
+    }
+    private suspend fun progressRoomPeer(room: CallRoom, call: CallSession, engine: RoomRtc, link: RoomRtc.Link) {
+            val now = android.os.SystemClock.elapsedRealtime()
             if (now >= link.retryAt) {
-                link.retryAt = now + 20000
-                val fresh = app.api.callIce(app.tokens.authorization()).data()
-                if (roomRtc !== engine) return
-                engine.refreshIce(fresh)
-                app.api.reconnectRoomPeer(app.tokens.authorization(), room.channelId, call.id).data()
-                continue
+                link.recovery.claimed(now)
+                try {
+                    if (roomRtc !== engine || link.disposed) return
+                    // Credentials are refreshed once per room before expiry, not once per failed peer.
+                    app.api.reconnectRoomPeer(app.tokens.authorization(), room.channelId, call.id).data()
+                } catch (failure: Exception) { link.recovery.failed(android.os.SystemClock.elapsedRealtime()); throw failure }
+                return
             }
             if (!link.sent && (call.caller == email || call.offer != null)) {
                 val sdp = link.local(call.caller == email, if (call.callee == email) call.offer else null)
-                if (roomRtc !== engine) return
+                if (roomRtc !== engine || link.disposed) return
                 app.api.callAction(app.tokens.authorization(), call.id, CallAction(if (call.caller == email) "offer" else "answer", sdp)).data()
                 link.sent = true
             }
             if (call.caller == email && call.answer != null && !link.answerSet) link.answer(call.answer)
-        }
     }
-    fun mute() { val value = !mutable.value.muted; rtc?.mute(value); roomRtc?.mute(value); mutable.value = mutable.value.copy(muted = value) }
+    private fun setMuted(value: Boolean) { rtc?.mute(value); roomRtc?.mute(value); mutable.value = mutable.value.copy(muted = value) }
+    fun mute() { if (!mutable.value.pushToTalk) setMuted(!mutable.value.muted) }
+    fun pushToTalk(enabled: Boolean) {
+        preferences.edit().putBoolean("push_to_talk", enabled).apply()
+        mutable.value = mutable.value.copy(pushToTalk = enabled)
+        if (enabled) setMuted(true)
+    }
+    fun pressToTalk(held: Boolean) { if (mutable.value.pushToTalk) setMuted(!CallPolicy.mayTransmitPushToTalk(true, held, foreground, mutable.value.call != null || mutable.value.room != null)) }
+    fun releaseTalk() { if (mutable.value.pushToTalk) setMuted(true) }
     fun speaker() { val value = !mutable.value.speaker; rtc?.speaker(value); roomRtc?.speaker(value); mutable.value = mutable.value.copy(speaker = value) }
     fun camera() = execute {
+        roomRtc?.let { engine ->
+            if (mutable.value.cameraEnabled) { engine.stopCamera(); mutable.value = mutable.value.copy(cameraEnabled = false); return@execute }
+            check(foreground) { "Abra a chamada para ligar a câmera" }
+            service(camera = true, screen = mutable.value.sharing)
+            if (roomRtc !== engine) return@execute
+            engine.startCamera(); mutable.value = mutable.value.copy(cameraEnabled = true)
+            return@execute
+        }
         val engine = rtc ?: return@execute
         if (mutable.value.cameraEnabled) {
             engine.stopCamera()
@@ -303,13 +419,13 @@ class CallViewModel(private val app: SamusChatApplication, val email: String) : 
         mutable.value = mutable.value.copy(cameraEnabled = true)
     }
     fun switchCamera() = execute {
-        check(withTimeoutOrNull(5000) { rtc?.switchCamera(); true } == true) { "Não foi possível trocar a câmera. Tente novamente." }
+        check(withTimeoutOrNull(5000) { if (roomRtc != null) roomRtc?.switchCamera() else rtc?.switchCamera(); true } == true) { "Não foi possível trocar a câmera. Tente novamente." }
     }
     fun cameraPermissionDenied() { mutable.value = mutable.value.copy(error = "Permita o acesso à câmera para ativar o vídeo.") }
     fun share(permission: Intent) = execute {
         roomRtc?.let { engine ->
             if (mutable.value.sharing) return@execute
-            service(screen = true)
+            service(screen = true, camera = mutable.value.cameraEnabled)
             if (roomRtc !== engine) return@execute
             try {
                 engine.share(permission)
@@ -339,21 +455,28 @@ class CallViewModel(private val app: SamusChatApplication, val email: String) : 
     private fun watchConnection() {
         if (connectionTimer?.isActive == true) return
         connectionTimer = viewModelScope.launch {
-            delay(35000)
+            delay(CallRecovery.REACTION_MS)
             if (!mutable.value.connected && mutable.value.call != null) {
                 restartRequested = true; mutable.value = mutable.value.copy(notice = "Reconectando…")
+                wake.trySend(Unit)
+                mutable.value.call?.let { handle(it) }
             }
         }
     }
     private fun finish(notice: String) {
+        mediaEpoch++
+        signalingPauseUntil = 0
+        mediaJobs.values.forEach { it.cancel() }; mediaJobs.clear()
         connectionTimer?.cancel(); connectionTimer = null
         remoteVideo.value = null; rtc?.close(); rtc = null
         roomVideos.value = emptyMap(); roomRtc?.close(); roomRtc = null
+        roomCameraVideos.value = emptyMap(); lastMediaState = null
         CallMediaService.onReady = null; CallMediaService.onStopRequested = null
         app.stopService(Intent(app, CallMediaService::class.java))
         restartRequested = false; nextRestart = 0; nextIce = 0; answeredOffer = null
         offerSent = false; answerSet = false; localSdp = null; acceptedLocally = false
-        mutable.value = CallUiState(contacts = mutable.value.contacts, notice = notice)
+        mutable.value = CallUiState(contacts = mutable.value.contacts, ownAvatarUrl = mutable.value.ownAvatarUrl, notice = notice,
+            pushToTalk = mutable.value.pushToTalk, muted = mutable.value.pushToTalk)
     }
     override fun onCleared() { poll.cancel(); end(); finish("Chamada encerrada") }
 }

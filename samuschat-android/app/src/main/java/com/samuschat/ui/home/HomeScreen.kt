@@ -171,7 +171,7 @@ fun HomeScreen(
                 page == 0 && channelId != null -> channelContent(channelId!!, channelName, identity) {
                     channelId = null; navigate(0)
                 }
-                page == 0 -> ServerListScreen(servers, identity) { id, name, type ->
+                page == 0 -> ServerListScreen(servers, identity, visible = pager.currentPage == 0) { id, name, type ->
                     channelId = id; channelName = name; channelType = type
                 }
                 contactEmail != null -> key(contactEmail) { DirectConversation(app, identity, CallContact(contactEmail!!, contactName), calls, inbox, pager.currentPage == 1) { contactEmail = null } }

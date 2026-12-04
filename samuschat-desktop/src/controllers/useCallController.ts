@@ -65,10 +65,13 @@ export function useCallController(api: ApiRepository, email: string, onError: (e
   const retryAt = useRef(0);
   const refreshIceAt = useRef(0);
   const working = useRef(false);
+  const recoverNow = useRef<() => void>(() => {});
+  const recoveryTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const errorRef = useRef(onError); errorRef.current = onError;
   const feedback = useScreenFeedback(sharing, preferences.automatic, screenProfile, () => screen.current?.getVideoTracks()[0], () => videoSender.current ? [videoSender.current] : [], () => peer.current ? [peer.current] : []);
   function update(value: CallSession | null) { ref.current = value; if (alive.current) setCall(value); }
   function cleanup() {
+    clearTimeout(recoveryTimer.current);
     if (alive.current) setRemoteMuted(undefined);
     audio.current?.close(); audio.current = null;
     disconnectedAt.current = retryAt.current = 0;
@@ -134,7 +137,9 @@ export function useCallController(api: ApiRepository, email: string, onError: (e
       if (['failed', 'disconnected'].includes(connection.connectionState)) {
         disconnectedAt.current ||= Date.now();
         setStatus('Reconectando…');
-      } else if (connection.connectionState === 'connected') disconnectedAt.current = 0;
+        clearTimeout(recoveryTimer.current);
+        recoveryTimer.current = setTimeout(() => { if (peer.current === connection && ['failed','disconnected'].includes(connection.connectionState)) recoverNow.current(); }, 1000);
+      } else if (connection.connectionState === 'connected') { disconnectedAt.current = 0; clearTimeout(recoveryTimer.current); }
     };
     return connection;
   }
@@ -151,9 +156,10 @@ export function useCallController(api: ApiRepository, email: string, onError: (e
       connection.setConfiguration({ ...connection.getConfiguration(), iceServers });
       refreshIceAt.current = Date.now() + 45 * 60000;
     }
-    if (connection && value.answer && disconnectedAt.current && Date.now() - disconnectedAt.current >= 10000 && Date.now() >= retryAt.current) {
+    if (connection && value.answer && disconnectedAt.current && Date.now() - disconnectedAt.current >= 1000 && Date.now() >= retryAt.current) {
       retryAt.current = Date.now() + 20000;
-      await api.callAction(value.id, 'restart', value.answer);
+      try { await api.callAction(value.id, 'restart', value.answer); }
+      catch (error) { retryAt.current = Date.now() + 1000; throw error; }
       return;
     }
     if (value.caller === email && !value.offer) {
@@ -181,6 +187,11 @@ export function useCallController(api: ApiRepository, email: string, onError: (e
   }
   useEffect(() => {
     alive.current = true; let active = true; let timer: number;
+    recoverNow.current = () => {
+      if (!active || working.current || !ref.current) return;
+      working.current = true;
+      void progress(ref.current).catch(() => { if (active) setStatus('Reconectando…'); }).finally(() => { working.current = false; });
+    };
     const tick = async () => {
       if (!active) return;
       if (!working.current) {
@@ -191,7 +202,7 @@ export function useCallController(api: ApiRepository, email: string, onError: (e
           else if (ref.current && peer.current?.connectionState !== 'connected') setStatus('Tentando reconectar…'); } }
         finally { working.current = false; }
       }
-      if (active) timer = window.setTimeout(tick, 1500);
+      if (active) timer = window.setTimeout(tick, 1000);
     };
     void tick();
     return () => { active = false; alive.current = false; clearTimeout(timer); const id = ref.current?.id; cleanup(); if (id) void api.callAction(id, 'end').catch(() => {}); };

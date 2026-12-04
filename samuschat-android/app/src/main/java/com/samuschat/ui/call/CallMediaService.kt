@@ -10,11 +10,13 @@ import com.samuschat.MainActivity
 /** Owns the required foreground notification; media is owned by the account-scoped call model. */
 class CallMediaService : Service() {
     companion object {
+        @Volatile var active = false; private set
         var onStopRequested: (() -> Unit)? = null
         var onReady: (() -> Unit)? = null
     }
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == "END") { onStopRequested?.invoke(); stopSelf(); return START_NOT_STICKY }
+        active = true
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel("calls", "Chamadas", NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
@@ -32,5 +34,6 @@ class CallMediaService : Service() {
         return START_NOT_STICKY
     }
     override fun onTaskRemoved(rootIntent: Intent?) { onStopRequested?.invoke(); stopSelf() }
+    override fun onDestroy() { active = false; super.onDestroy() }
     override fun onBind(intent: Intent?): IBinder? = null
 }

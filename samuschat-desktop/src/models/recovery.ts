@@ -34,7 +34,7 @@ export function recoveryTask(run: () => Promise<void>, shouldPoll: () => boolean
 
 /** Own the retry timer instead of relying on STOMP's fixed retry interval. */
 export function reconnectingClient(config: Partial<StompConfig>) {
-  const backoff = new RecoveryBackoff();
+  const backoff = new RecoveryBackoff(500, 1000);
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const retry = () => {
@@ -46,7 +46,7 @@ export function reconnectingClient(config: Partial<StompConfig>) {
       client.activate();
     }, backoff.next());
   };
-  const client = new Client({...config, reconnectDelay: 0,
+  const client = new Client({heartbeatIncoming: 10000, heartbeatOutgoing: 10000, ...config, reconnectDelay: 0,
     onConnect: frame => { if (stopped) return; backoff.reset(); config.onConnect?.(frame); },
     onWebSocketClose: event => {
       if (stopped) return;

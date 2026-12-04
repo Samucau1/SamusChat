@@ -10,17 +10,23 @@ data class Channel(val id: Long, val name: String, val type: String, val created
 data class ServerJoinRequest(val code: String)
 data class ServerRequest(val name: String, val description: String?)
 data class ChannelRequest(val name: String, val type: String)
-data class Message(val id: Long, val content: String?, val senderEmail: String, val senderUsername: String, val channelId: Long, val attachmentUrl: String?, val attachmentType: String?, val createdAt: String, val type: String? = null, val senderAvatarUrl: String? = null, val attachmentName: String? = null)
+data class Message(val id: Long, val content: String?, val senderEmail: String, val senderUsername: String, val channelId: Long, val attachmentUrl: String?, val attachmentType: String?, val createdAt: String, val type: String? = null, val senderAvatarUrl: String? = null, val attachmentName: String? = null, val editedAt: String? = null)
 data class MessageRequest(val content: String)
 data class DirectUnread(val senderEmail: String, val count: Long, val lastId: Long)
 
-data class DirectMessage(val id: Long, val content: String, val senderEmail: String, val senderUsername: String, val recipientEmail: String, val createdAt: String, val senderAvatarUrl: String? = null)
+data class DirectMessage(val id: Long, val content: String, val senderEmail: String, val senderUsername: String, val recipientEmail: String, val createdAt: String, val senderAvatarUrl: String? = null, val editedAt: String? = null)
 data class MemberResponse(val id: Long, val userEmail: String, val username: String, val role: String)
 data class DeviceTokenRequest(val fcmToken: String, val deviceModel: String?)
 
-fun mergeMessages(current: List<Message>, incoming: List<Message>): List<Message> =
-    (current + incoming.filter { it.type != "DELETE" }).filter { message -> incoming.none { it.type == "DELETE" && it.id == message.id } }
-        .associateBy { it.id }.values.sortedWith(compareBy<Message> { it.createdAt }.thenBy { it.id })
+fun mergeMessages(current: List<Message>, incoming: List<Message>): List<Message> {
+    val result = current.associateBy { it.id }.toMutableMap()
+    for (message in incoming) {
+        if (message.type == "DELETE") { result.remove(message.id); continue }
+        val previous = result[message.id]
+        if (previous?.editedAt == null || message.editedAt != null && message.editedAt >= previous.editedAt) result[message.id] = message
+    }
+    return result.values.sortedWith(compareBy<Message> { it.createdAt }.thenBy { it.id })
+}
 
 data class RecoveryEmail(val email: String)
 data class RecoveryCode(val email: String, val code: String)

@@ -116,6 +116,13 @@ public class MessageService {
         return messageMapper.toResponses(messages);
     }
 
+    @Transactional(readOnly = true)
+    public List<MessageResponse> messagesAfter(String email, Long channelId, long afterId, int size) {
+        permissionService.requireMember(findChannel(channelId).getServer().getId(), email);
+        if (afterId < 0 || size < 1 || size > 100) throw new IllegalArgumentException("Cursor invalido");
+        return messageMapper.toResponses(messageRepository.findByChannelIdAndIdGreaterThanOrderByIdAsc(channelId, afterId, PageRequest.of(0,size)));
+    }
+
     @Transactional
     public void deleteMessage(String email, Long messageId) {
         Message message = messageRepository.findById(messageId)

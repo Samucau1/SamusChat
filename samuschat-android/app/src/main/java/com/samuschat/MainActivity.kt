@@ -54,7 +54,8 @@ class MainActivity : ComponentActivity() {
         )
         val app = application as SamusChatApplication
         setContent {
-            SamusChatTheme {
+            val appTheme = com.samuschat.ui.theme.rememberAppTheme()
+            SamusChatTheme(appTheme) {
                 Surface(Modifier.fillMaxSize().background(RailBackground).systemBarsPadding()) {
                     var loaded by remember { mutableStateOf(false) }
                     var session by remember { mutableStateOf<Session?>(null) }

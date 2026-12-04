@@ -27,6 +27,7 @@ public class RateLimitConfig {
     public Bucket resolveBucket(String ip) {
         return limited(ip, general);
     }
+    public Bucket resolveTransportBucket(String ip) { return limited("transport_" + ip, 3600); }
 
     private Bucket createBucket(String ip) {
         Bandwidth limit = Bandwidth.classic(30, Refill.intervally(30, Duration.ofMinutes(1)));

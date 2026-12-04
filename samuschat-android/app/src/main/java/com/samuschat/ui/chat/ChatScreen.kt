@@ -52,7 +52,7 @@ fun ChatScreen(viewModel: ChatViewModel, channelName: String, email: String, onB
     LaunchedEffect(messages.lastOrNull()?.id) {
         if (messages.isNotEmpty()) listState.animateScrollToItem(messages.lastIndex + 2)
     }
-    Column(Modifier.fillMaxSize().background(ChatBackground).imePadding()) {
+    Column(Modifier.fillMaxSize().background(appBackgroundGradient()).imePadding()) {
         Row(Modifier.fillMaxWidth().background(PanelBackground).padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, "Voltar aos servidores") }
             Text("#", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -80,7 +80,8 @@ fun ChatScreen(viewModel: ChatViewModel, channelName: String, email: String, onB
             item(key = "history") {
                 if (hasMore) TextButton(onClick = { viewModel.loadMore() }, enabled = !busy) { Text("Carregar mensagens anteriores") }
             }
-            items(messages, key = { it.id }) { MessageBubble(it, it.senderEmail == email) }
+            items(messages, key = { it.id }) { message -> MessageBubble(message, message.senderEmail == email,
+                onEdit = if (message.senderEmail == email && !busy) { text -> viewModel.edit(message.id, text); Unit } else null) }
         }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         attachment?.let { selected ->

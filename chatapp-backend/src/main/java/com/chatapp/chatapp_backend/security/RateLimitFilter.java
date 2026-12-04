@@ -42,8 +42,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 ? rateLimitConfig.resolveInviteBucket(ip)
                 : path.startsWith("/api/auth")
                 ? rateLimitConfig.resolveAuthBucket(ip)
-                : path.startsWith("/api/calls") ? rateLimitConfig.resolveCallBucket(ip)
-                : path.matches("/api/channels/[0-9]+/call(?:/.*)?") ? rateLimitConfig.resolveRoomBucket(ip) : rateLimitConfig.resolveBucket(ip);
+                : rateLimitConfig.resolveTransportBucket(ip);
 
         ConsumptionProbe probe = bucket.tryConsumeAndReturnRemaining(1);
 
@@ -53,7 +52,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
             return;
         }
 
-        long waitSeconds = probe.getNanosToWaitForRefill() / 1_000_000_000;
+        long waitSeconds = Math.max(1, (probe.getNanosToWaitForRefill() + 999_999_999) / 1_000_000_000);
+        response.addHeader("Retry-After", String.valueOf(waitSeconds));
         response.addHeader("X-Rate-Limit-Retry-After", String.valueOf(waitSeconds));
         apiErrorWriter.write(response, HttpStatus.TOO_MANY_REQUESTS.value(),
                 "Muitas requisicoes. Tente novamente em " + waitSeconds + " segundos.");

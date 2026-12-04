@@ -1,6 +1,7 @@
 package com.samuschat.ui.components
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.clickable
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -18,23 +19,29 @@ import coil.request.ImageRequest
 import kotlinx.coroutines.launch
 
 @Composable
-fun MessageBubble(message: Message, isOwnMessage: Boolean) {
+fun MessageBubble(message: Message, isOwnMessage: Boolean, onEdit: ((String) -> Unit)? = null) {
     val context = LocalContext.current
     val app = context.applicationContext as com.samuschat.SamusChatApplication
     val session by app.tokens.session.collectAsState(initial = null)
     val scope = rememberCoroutineScope()
     var downloading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var editing by remember { mutableStateOf(false) }
+    var profileOpen by remember { mutableStateOf(false) }
+    if (editing && onEdit != null) MessageEditDialog(message.content.orEmpty(), { editing = false }, onEdit)
+    if (profileOpen) PublicProfileSheet(app, message.senderEmail) { profileOpen = false }
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        InitialAvatar(message.senderUsername, url = message.senderAvatarUrl)
+        InitialAvatar(message.senderUsername, Modifier.clickable { profileOpen = true }, url = message.senderAvatarUrl)
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(message.senderUsername, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyMedium,
+                Text(message.senderUsername, Modifier.weight(1f, fill = false).clickable { profileOpen = true }, style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold, color = if (isOwnMessage) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface)
                 Text(message.createdAt.drop(11).take(5), style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             message.content?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
+            if (message.editedAt != null) Text("editada", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (isOwnMessage && onEdit != null && !message.content.isNullOrBlank()) TextButton(onClick = { editing = true }, contentPadding = PaddingValues(0.dp)) { Text("Editar") }
             message.attachmentUrl?.let { path ->
                 val url = attachmentUrl(Constants.BASE_URL, path)
                 if (url != null && (url.startsWith("https://") || url.startsWith("http://"))) {
