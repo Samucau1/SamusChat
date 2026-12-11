@@ -288,6 +288,7 @@ export function useVoiceRoomController(api: ApiRepository, email: string, onErro
     let captured: MediaStream | undefined;
     try {
       if (previous && toggle) { await stopCamera(); return; }
+      await api.roomMedia(current.current.channelId,{...mediaState.current,cameraEnabled:true});
       captured = await navigator.mediaDevices.getUserMedia({ audio: false, video: {
         ...(deviceId ? { deviceId: { exact: deviceId } } : { facingMode: 'user' }),
         width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 },
@@ -346,6 +347,7 @@ export function useVoiceRoomController(api: ApiRepository, email: string, onErro
       if (!track) throw new Error('A captura não forneceu vídeo.');
       await constrainScreen(track, chosen);
       if (!active.current || epoch.current !== generation) { captured.getTracks().forEach(track => track.stop()); return; }
+      await api.roomMedia(current.current!.channelId,{...mediaState.current,sharing:true});
       screen.current = captured;
       for (const peer of peers.current.values()) {
         await applyVideo(peer);

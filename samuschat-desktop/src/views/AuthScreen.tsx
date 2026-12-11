@@ -1,3 +1,4 @@
+import { inviteToken } from '../models/serverInvite';
 import { useState } from 'react';
 import type { useSession } from '../controllers/useSession';
 import { GoogleSignIn } from './GoogleSignIn';
@@ -17,7 +18,7 @@ export function AuthScreen({ session: s }: { session: ReturnType<typeof useSessi
     } catch (problem) { s.handleError(problem); } finally { setBusy(false); }
   }
   return <main className="auth-shell"><section className="auth-intro"><div className="brand-mark">SC</div><p className="eyebrow">SAMUSCHAT PARA COMPUTADOR</p><h1>Suas conversas.<br />Mais espaço para conectar.</h1><p>Servidores, amigos e projetos no mesmo lugar. Continue no computador usando sua conta do celular.</p><div className="auth-feature"># Converse nos seus servidores</div><div className="auth-feature">@ Encontre seus amigos</div><div className="auth-feature">↗ Compartilhe ideias e arquivos</div></section>
-    <section className="auth-card"><h2>{recovering ? 'Recuperar senha' : register ? 'Crie sua conta' : 'Bom ter você por aqui'}</h2><p className="muted">{recovering ? 'Siga as etapas para recuperar o acesso.' : 'Use a mesma conta do SamusChat Android.'}</p>
+    <section className="auth-card">{inviteToken(window.location.href) && <p className="message-notice" role="status">Você recebeu um convite para um servidor. Entre ou crie uma conta para ver e aceitar o convite.</p>}<h2>{recovering ? 'Recuperar senha' : register ? 'Crie sua conta' : 'Bom ter você por aqui'}</h2><p className="muted">{recovering ? 'Siga as etapas para recuperar o acesso.' : 'Use a mesma conta do SamusChat Android.'}</p>
       <Settings />
       {s.error && <p className="error-notice" role="alert">{s.error}</p>}{notice && <p role="status">{notice}</p>}
       {s.api.token && <button type="button" className="button-secondary" disabled={s.busy} onClick={() => { void s.reconnect(); }}>Reconectar à conta salva</button>}

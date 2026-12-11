@@ -5,6 +5,25 @@ import retrofit2.Response
 import retrofit2.http.*
 
 interface ApiService {
+    @GET("api/servers/{id}/management") suspend fun serverManagement(@Header("Authorization") token: String, @Path("id") id: Long): Response<ApiResponse<ServerManagementData>>
+    @PUT("api/servers/{id}/management") suspend fun saveServerSettings(@Header("Authorization") token: String, @Path("id") id: Long, @Body data: ManagementSettings): Response<ApiResponse<Unit>>
+    @PUT("api/servers/{id}/management/channels/{channel}") suspend fun saveChannelSettings(@Header("Authorization") token: String, @Path("id") id: Long, @Path("channel") channel: Long, @Body data: ChannelSettings): Response<ApiResponse<Channel>>
+    @POST("api/servers/{id}/management/roles") suspend fun createCustomRole(@Header("Authorization") token: String, @Path("id") id: Long, @Body data: CustomRoleSettings): Response<ApiResponse<CustomRole>>
+    @PUT("api/servers/{id}/management/roles/{role}") suspend fun saveCustomRole(@Header("Authorization") token: String, @Path("id") id: Long, @Path("role") role: String, @Body data: CustomRoleSettings): Response<ApiResponse<CustomRole>>
+    @DELETE("api/servers/{id}/management/roles/{role}") suspend fun deleteCustomRole(@Header("Authorization") token: String, @Path("id") id: Long, @Path("role") role: String): Response<ApiResponse<Unit>>
+    @PUT("api/servers/{id}/management/assignment") suspend fun assignCustomRole(@Header("Authorization") token: String, @Path("id") id: Long, @Body data: RoleAssignment): Response<ApiResponse<Unit>>
+    @POST("api/servers/{id}/management/moderation") suspend fun moderateMember(@Header("Authorization") token: String, @Path("id") id: Long, @Body data: ModerationRequest): Response<ApiResponse<Unit>>
+    @GET("api/servers/{id}/invites") suspend fun serverInvites(@Header("Authorization") token: String, @Path("id") id: Long): Response<ApiResponse<List<ServerInvite>>>
+    @POST("api/servers/{id}/invites") suspend fun createServerInvite(@Header("Authorization") token: String, @Path("id") id: Long, @Body options: InviteOptions): Response<ApiResponse<ServerInvite>>
+    @DELETE("api/servers/{id}/invites/{invite}") suspend fun revokeServerInvite(@Header("Authorization") token: String, @Path("id") id: Long, @Path("invite") invite: String): Response<ApiResponse<Unit>>
+    @POST("api/server-invites/preview") suspend fun previewServerInvite(@Header("Authorization") token: String, @Body request: InviteToken): Response<ApiResponse<ServerInvite>>
+    @POST("api/server-invites/join") suspend fun acceptServerInvite(@Header("Authorization") token: String, @Body request: InviteToken): Response<ApiResponse<ServerInvite>>
+    @GET("api/servers/{id}/bots") suspend fun serverBots(@Header("Authorization") token: String, @Path("id") id: Long): Response<ApiResponse<List<ServerBot>>>
+    @POST("api/servers/{id}/bots") suspend fun createServerBot(@Header("Authorization") token: String, @Path("id") id: Long, @Body options: BotOptions): Response<ApiResponse<ServerBot>>
+    @POST("api/servers/{id}/bots/install") suspend fun installServerBot(@Header("Authorization") token: String, @Path("id") id: Long, @Body options: BotInstall): Response<ApiResponse<ServerBot>>
+    @POST("api/servers/{id}/bots/{bot}/token") suspend fun rotateBotToken(@Header("Authorization") token: String, @Path("id") id: Long, @Path("bot") bot: String): Response<ApiResponse<ServerBot>>
+    @DELETE("api/servers/{id}/bots/{bot}/token") suspend fun revokeBotToken(@Header("Authorization") token: String, @Path("id") id: Long, @Path("bot") bot: String): Response<ApiResponse<ServerBot>>
+    @DELETE("api/servers/{id}/bots/{bot}") suspend fun removeServerBot(@Header("Authorization") token: String, @Path("id") id: Long, @Path("bot") bot: String): Response<ApiResponse<Unit>>
     @PUT("api/channels/{id}/messages/{messageId}") suspend fun editMessage(@Header("Authorization") token: String, @Path("id") id: Long, @Path("messageId") messageId: Long, @Body content: MessageRequest): Response<ApiResponse<Message>>
     @PUT("api/direct-messages/{id}") suspend fun editDirectMessage(@Header("Authorization") token: String, @Path("id") id: Long, @Query("contact") contact: String, @Body content: MessageRequest): Response<ApiResponse<DirectMessage>>
     @GET("api/friends/profiles/{id}") suspend fun publicProfile(@Header("Authorization") token: String, @Path("id") id: String): Response<ApiResponse<FriendProfile>>

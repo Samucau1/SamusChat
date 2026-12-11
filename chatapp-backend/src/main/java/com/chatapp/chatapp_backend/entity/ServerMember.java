@@ -20,6 +20,10 @@ public class ServerMember {
     // Cargo: ADMIN, MOD, USER
     @Column(nullable = false)
     private String role = "USER";
+    private String customRoleId;
+    private java.time.Instant mutedUntil;
+    private java.time.Instant messageWindowAt;
+    @Column(nullable=false) @org.hibernate.annotations.ColumnDefault("0") private int messageWindowCount;
 
     @Column(name = "joined_at")
     private LocalDateTime joinedAt = LocalDateTime.now();

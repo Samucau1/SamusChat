@@ -112,7 +112,7 @@ public class CallService {
         CallRules.participant(call,email);
         if(call.getChannelId()!=null) {
             var channel=channels.findById(call.getChannelId()).orElseThrow();
-            permissions.requireMember(channel.getServer().getId(),email);
+            permissions.voice(call.getChannelId(),email);
             if(!call.terminal() && presences.findById(email).filter(p->p.getChannelId().equals(call.getChannelId()) && p.getSeenAt().isAfter(Instant.now().minusSeconds(45))).isEmpty())
                 throw new SecurityException("Entre no canal para usar a chamada");
         }

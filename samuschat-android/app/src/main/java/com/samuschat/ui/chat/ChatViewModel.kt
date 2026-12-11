@@ -28,6 +28,19 @@ import okhttp3.RequestBody.Companion.toRequestBody
 
 class ChatViewModel(app: SamusChatApplication, private val channelId: Long) : AppViewModel(app) {
     val messages = MutableStateFlow<List<Message>>(emptyList())
+    val canSend = MutableStateFlow(false)
+    val permissionNotice = MutableStateFlow<String?>("Conferindo permissões…")
+    private suspend fun updatePermissions() {
+        try {
+            val available=app.servers.list()
+            val server=available.firstOrNull { s->s.channels.any { it.id==channelId } }
+            val channel=server?.channels?.firstOrNull { it.id==channelId }
+            val muted=server?.myMutedUntil?.let { runCatching { java.time.Instant.parse(it).isAfter(java.time.Instant.now()) }.getOrDefault(false) }?:false
+            canSend.value=server!=null && channel!=null && !channel.archived && (server.myPermissions?.contains("SEND_MESSAGES")?:true) && !muted
+            permissionNotice.value=when { channel==null->"Canal indisponível para sua conta.";channel.archived->"Canal arquivado. O histórico foi preservado.";muted->"Você está silenciado temporariamente neste servidor.";!canSend.value->"Seu cargo permite somente leitura neste canal.";else->null }
+            if(channel==null)messages.value=emptyList()
+        } catch(e:CancellationException){throw e} catch(_:Exception){ /* Existing network recovery reports connectivity failures. */ }
+    }
     val hasMore = MutableStateFlow(true)
     val connectionError = MutableStateFlow<String?>(null)
     val attachment = MutableStateFlow<SelectedAttachment?>(null)
@@ -51,6 +64,7 @@ class ChatViewModel(app: SamusChatApplication, private val channelId: Long) : Ap
     fun connect() {
         if (connectionJob?.isActive == true) return
         connectionJob = viewModelScope.launch {
+            launch { while(isActive) { updatePermissions(); delay(10000) } }
             val backoff = RecoveryBackoff()
             launch {
                 while (isActive) { delay(backoff.next()); if (!socketLive) refresh() }

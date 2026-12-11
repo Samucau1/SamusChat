@@ -21,7 +21,7 @@ public class VoiceRoomService {
     private final EntityManager entityManager;
     private final org.springframework.context.ApplicationEventPublisher events;
     public record Participant(String email,String username,String avatarUrl,Boolean muted,Boolean cameraEnabled,Boolean sharing) {}
-    public record Room(Long channelId,List<Participant> participants,List<CallService.View> sessions,int capacity) {}
+    public record Room(Long channelId,List<Participant> participants,List<CallService.View> sessions,int capacity,boolean canStream) {}
     public record Presence(Long channelId,List<Participant> participants) {}
     public record MediaState(@jakarta.validation.constraints.NotNull Boolean muted,
                             @jakarta.validation.constraints.NotNull Boolean cameraEnabled,
@@ -36,6 +36,7 @@ public class VoiceRoomService {
     @Transactional
     public void media(Long id,String email,MediaState state) {
         channel(id,email);
+        if(Boolean.TRUE.equals(state.sharing()) || Boolean.TRUE.equals(state.cameraEnabled())) permissions.require(channels.findById(id).orElseThrow().getServer().getId(),email,"STREAM");
         var own=presences.findById(email).filter(p->p.getChannelId().equals(id) && !p.getSeenAt().isBefore(Instant.now().minusSeconds(45)))
             .orElseThrow(()->new SecurityException("Entre no canal primeiro"));
         if(Objects.equals(own.getMuted(),state.muted()) && Objects.equals(own.getCameraEnabled(),state.cameraEnabled()) && Objects.equals(own.getSharing(),state.sharing())) return;
@@ -54,7 +55,7 @@ public class VoiceRoomService {
     @Transactional(readOnly=true)
     public List<Presence> presence(Long serverId,String email) {
         permissions.requireMember(serverId,email);
-        var voiceChannels=channels.findByServerId(serverId).stream().filter(c->"VOICE".equals(c.getType())).toList();
+        var voiceChannels=channels.findByServerId(serverId).stream().filter(c->"VOICE".equals(c.getType()) && permissions.canRead(c,email)).toList();
         if(voiceChannels.isEmpty()) return List.of();
         var active=presences.findByChannelIdInAndSeenAtAfterOrderByEmail(
             voiceChannels.stream().map(Channel::getId).toList(),Instant.now().minusSeconds(45));
@@ -71,7 +72,7 @@ public class VoiceRoomService {
 
     private Channel channel(Long id,String email) {
         var channel=channels.findById(id).orElseThrow(()->new IllegalArgumentException("Canal inexistente"));
-        permissions.requireMember(channel.getServer().getId(),email);
+        permissions.voice(id,email);
         if(!"VOICE".equals(channel.getType())) throw new IllegalArgumentException("Selecione um canal de chamada");
         entityManager.lock(channel,LockModeType.PESSIMISTIC_WRITE);
         return channel;
@@ -140,7 +141,7 @@ public class VoiceRoomService {
         var people = new HashMap<String,com.chatapp.chatapp_backend.entity.User>();
         users.findByEmailIn(participants.stream().map(VoicePresence::getEmail).toList()).forEach(u -> people.put(u.getEmail(),u));
         var contacts=participants.stream().map(p->participant(p,Objects.requireNonNull(people.get(p.getEmail())))).toList();
-        return new Room(id,contacts,sessions.stream().map(CallService::view).toList(),6);
+        return new Room(id,contacts,sessions.stream().map(CallService::view).toList(),6,permissions.has(channels.findById(id).orElseThrow().getServer().getId(),email,"STREAM"));
     }
     @Transactional
     public void leave(Long id,String email) {

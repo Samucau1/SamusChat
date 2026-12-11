@@ -7,7 +7,9 @@ import java.util.Map;
 /** Authenticated deployment identification, with no environment or secret disclosure. */
 @RestController
 public class BuildVersionController {
+    @org.springframework.beans.factory.annotation.Value("${RENDER_GIT_COMMIT:local}")
+    private String commit;
     @GetMapping("/api/version") public ApiResponse<Map<String,String>> version() {
-        return ApiResponse.success(Map.of("version","1.5.1","recoveryReactionMs","1000"));
+        return ApiResponse.success(Map.of("version","1.5.1","recoveryReactionMs","1000","commit",commit,"schemaVersion","16"));
     }
 }

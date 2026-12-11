@@ -39,6 +39,7 @@ public class RateLimitConfig {
     }
 
     public Bucket resolveInviteBucket(String ip) { return limited("invite_" + ip, 10); }
+    public Bucket resolveBotBucket(String id, boolean write) { return limited("bot_" + (write ? "write_" : "read_") + id, write ? 30 : 120); }
 
     public Bucket resolveCallBucket(String ip) {
         return limited("calls_" + ip, 180);

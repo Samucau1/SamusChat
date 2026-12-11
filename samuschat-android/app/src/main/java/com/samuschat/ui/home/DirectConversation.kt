@@ -111,6 +111,7 @@ fun DirectConversation(app: SamusChatApplication, email: String, contact: CallCo
                     Surface(color = if (message.senderEmail == email) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant, shape = MaterialTheme.shapes.medium) {
                         Column(Modifier.widthIn(max = 280.dp).padding(12.dp)) {
                             Text(message.content)
+                            com.samuschat.ui.components.MessageInviteButton(message.content)
                             Text(message.createdAt.drop(11).take(5), style = MaterialTheme.typography.labelSmall)
                             if (message.editedAt != null) Text("editada", style = MaterialTheme.typography.labelSmall)
                             if (message.senderEmail == email) TextButton(onClick = { editing = message }, enabled = !sending) { Text("Editar") }

@@ -63,7 +63,8 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
             if (destination == null || !destination.startsWith(prefix)) throw new SecurityException("Destino invalido");
             Long channelId = Long.valueOf(destination.substring(prefix.length()));
             var target = channelRepository.findById(channelId).orElseThrow(() -> new SecurityException("Canal invalido"));
-            permissionService.requireMember(target.getServer().getId(), accessor.getUser().getName());
+            if(StompCommand.SUBSCRIBE.equals(accessor.getCommand())) permissionService.read(channelId,accessor.getUser().getName());
+            else permissionService.write(channelId,accessor.getUser().getName(),false);
         }
         return message;
     }

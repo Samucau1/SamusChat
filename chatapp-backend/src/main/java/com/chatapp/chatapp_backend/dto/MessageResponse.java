@@ -17,6 +17,7 @@ public class MessageResponse {
     private String content;
     private String senderEmail;
     private String senderUsername;
+    private boolean senderBot;
     private String senderAvatarUrl;
     private Long channelId;
     private String attachmentUrl;

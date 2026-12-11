@@ -19,6 +19,8 @@ public class Server {
     private String bannerUrl;
     private String backgroundUrl;
     private String accentColor;
+    private Long welcomeChannelId;
+    @Column(nullable=false) @org.hibernate.annotations.ColumnDefault("false") private boolean antiSpam;
 
     @Column(nullable = false)
     private String name;

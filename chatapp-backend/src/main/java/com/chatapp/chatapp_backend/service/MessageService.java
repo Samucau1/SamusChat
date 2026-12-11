@@ -63,7 +63,7 @@ public class MessageService {
         validateMessageContent(request.getContent());
 
         Channel channel = findChannel(channelId);
-        permissionService.requireMember(channel.getServer().getId(), senderEmail);
+        permissionService.write(channelId,senderEmail,true);
         User sender = findUser(senderEmail);
 
         Message message = messageFactory.createTextMessage(sender, channel, request.getContent());
@@ -83,7 +83,7 @@ public class MessageService {
         validateAttachmentMessage(content, attachmentUrl);
 
         Channel channel = findChannel(channelId);
-        permissionService.requireMember(channel.getServer().getId(), senderEmail);
+        permissionService.write(channelId,senderEmail,true);
         User sender = findUser(senderEmail);
 
         Message message = messageFactory.createAttachmentMessage(
@@ -104,7 +104,7 @@ public class MessageService {
     @Transactional(readOnly = true)
     public List<MessageResponse> getMessages(String email, Long channelId, int page, int size) {
         Channel channel = findChannel(channelId);
-        permissionService.requireMember(channel.getServer().getId(), email);
+        permissionService.read(channelId,email);
         if (page < 0 || size < 1 || size > 100) throw new IllegalArgumentException("Paginacao invalida");
 
         List<Message> messages = new ArrayList<>(messageRepository
@@ -118,7 +118,7 @@ public class MessageService {
 
     @Transactional(readOnly = true)
     public List<MessageResponse> messagesAfter(String email, Long channelId, long afterId, int size) {
-        permissionService.requireMember(findChannel(channelId).getServer().getId(), email);
+        permissionService.read(channelId,email);
         if (afterId < 0 || size < 1 || size > 100) throw new IllegalArgumentException("Cursor invalido");
         return messageMapper.toResponses(messageRepository.findByChannelIdAndIdGreaterThanOrderByIdAsc(channelId, afterId, PageRequest.of(0,size)));
     }
@@ -129,6 +129,7 @@ public class MessageService {
                 .orElseThrow(() -> new RuntimeException("Mensagem nao encontrada"));
 
         Long serverId = message.getChannel().getServer().getId();
+        permissionService.read(message.getChannel().getId(),email);
         boolean isAuthor = message.getSenderEmail().equals(email);
         boolean isModerator = permissionService.isModOrAdmin(serverId, email);
 
@@ -145,13 +146,13 @@ public class MessageService {
     public void deleteMessage(String email, Long channelId, Long messageId) {
         Message message = messageRepository.findById(messageId).orElseThrow(() -> new RuntimeException("Mensagem nao encontrada"));
         if (!message.getChannel().getId().equals(channelId)) throw new IllegalArgumentException("Mensagem pertence a outro canal");
-        permissionService.requireMember(message.getChannel().getServer().getId(), email);
+        permissionService.read(channelId,email);
         deleteMessage(email, messageId);
     }
 
     @Transactional
     public MessageResponse edit(String email, Long channelId, Long id, String content) {
-        permissionService.requireMember(findChannel(channelId).getServer().getId(), email);
+        permissionService.write(channelId,email,false);
         var message = messageRepository.lockForEdit(id)
                 .filter(m -> channelId.equals(m.getChannel().getId()) && email.equals(m.getSenderEmail()))
                 .orElseThrow(() -> new org.springframework.security.access.AccessDeniedException("Edição não permitida"));
@@ -205,6 +206,7 @@ public class MessageService {
                 .findByServerId(serverId)
                 .stream()
                 .map(member -> member.getUserEmail())
+                .filter(email -> permissionService.canRead(channel,email))
                 .collect(Collectors.toList());
 
         notificationStrategy.notify(

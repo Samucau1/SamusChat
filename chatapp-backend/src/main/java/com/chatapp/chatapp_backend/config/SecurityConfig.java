@@ -43,6 +43,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/logout", "/api/auth/session").authenticated()
                         .requestMatchers("/api/auth/**").permitAll()
+                        // These endpoints authenticate a separate, scoped Bot credential in BotService.
+                        .requestMatchers("/api/bot-api/**").permitAll()
                         .requestMatchers("/ws/**").permitAll()
                         .requestMatchers("/uploads/appearance/**").permitAll()
                         .requestMatchers("/actuator/info", "/actuator/metrics/**").denyAll()

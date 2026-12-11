@@ -35,6 +35,7 @@ public class MessageMapper {
                 .content(message.getContent())
                 .senderEmail(message.getSenderEmail())
                 .senderUsername(message.getSenderUsername())
+                .senderBot(message.isSenderBot())
                 .senderAvatarUrl(avatarUrl)
                 .channelId(message.getChannel().getId())
                 .attachmentUrl(message.getAttachmentUrl())

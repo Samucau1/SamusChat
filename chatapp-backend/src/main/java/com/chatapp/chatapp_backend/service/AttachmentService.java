@@ -24,7 +24,7 @@ public class AttachmentService {
     @Transactional
     public MessageResponse upload(String email, Long channelId, MultipartFile file, String content) throws IOException {
         var channel = channels.findById(channelId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-        permissions.requireMember(channel.getServer().getId(), email);
+        permissions.write(channelId,email,false);
         users.lockedByEmail(email).orElseThrow(() -> new SecurityException("Conta invalida"));
         if (repository.countBySenderEmailAndAttachmentUrlIsNotNull(email) >= 500 || repository.attachmentBytes(email) + file.getSize() > 250L * 1024 * 1024) throw new IllegalArgumentException("Limite de anexos da conta atingido");
         String url = storage.saveFile(file);
@@ -39,7 +39,7 @@ public class AttachmentService {
     private Message permitted(String email, String filename) {
         storage.file(filename);
         var message = repository.findFirstByAttachmentName(filename).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-        permissions.requireMember(message.getChannel().getServer().getId(), email); return message;
+        permissions.read(message.getChannel().getId(),email); return message;
     }
     @Transactional(readOnly = true)
     public byte[] download(String email, String filename) throws IOException {

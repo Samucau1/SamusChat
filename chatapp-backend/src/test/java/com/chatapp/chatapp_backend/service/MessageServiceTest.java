@@ -72,7 +72,7 @@ class MessageServiceTest {
     @Test
     void nonMemberCannotSend() {
         when(channels.findById(1L)).thenReturn(Optional.of(channel));
-        doThrow(new RuntimeException("Sem permissao")).when(permissions).requireMember(10L, "user@test.com");
+        doThrow(new RuntimeException("Sem permissao")).when(permissions).write(1L, "user@test.com", true);
         assertThatThrownBy(() -> service.sendMessage("user@test.com", 1L, request("oi"))).hasMessage("Sem permissao");
         verifyNoInteractions(users, messages, notifications, events);
     }
@@ -139,7 +139,7 @@ class MessageServiceTest {
         when(messages.findByChannelIdOrderByCreatedAtDesc(1L, PageRequest.of(0, 50))).thenReturn(page);
         assertThat(service.getMessages("user@test.com", 1L, 0, 50)).extracting("id").containsExactly(1L, 2L);
         assertThat(page.getContent()).containsExactly(newer, older);
-        verify(permissions).requireMember(10L, "user@test.com");
+        verify(permissions).read(1L, "user@test.com");
     }
 
     @ParameterizedTest
@@ -167,6 +167,7 @@ class MessageServiceTest {
     }
 
     private void validSender() {
+        when(permissions.canRead(channel,"user@test.com")).thenReturn(true);
         when(channels.findById(1L)).thenReturn(Optional.of(channel));
         var user = new User(); user.setEmail("user@test.com"); user.setUsername("user");
         when(users.findByEmail(user.getEmail())).thenReturn(Optional.of(user));

@@ -33,6 +33,10 @@ public class Message {
     @Column(nullable = false)
     private String senderUsername;
 
+    @Column(nullable = false)
+    @org.hibernate.annotations.ColumnDefault("false")
+    private boolean senderBot;
+
     @Column(name = "attachment_url")
     private String attachmentUrl;
 

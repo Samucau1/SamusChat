@@ -27,6 +27,8 @@ import com.samuschat.ui.theme.*
 @Composable
 fun ChatScreen(viewModel: ChatViewModel, channelName: String, email: String, onBack: () -> Unit) {
     val messages by viewModel.messages.collectAsStateWithLifecycle()
+    val canSend by viewModel.canSend.collectAsStateWithLifecycle()
+    val permissionNotice by viewModel.permissionNotice.collectAsStateWithLifecycle()
     val taskBusy by viewModel.busy.collectAsStateWithLifecycle()
     val selectingAttachment by viewModel.selectingAttachment.collectAsStateWithLifecycle()
     val busy = taskBusy || selectingAttachment
@@ -93,14 +95,15 @@ fun ChatScreen(viewModel: ChatViewModel, channelName: String, email: String, onB
                 TextButton(onClick = viewModel::removeAttachment, enabled = !busy) { Text("Remover") }
             }
         }
+        permissionNotice?.let { Text(it,Modifier.padding(12.dp),color=MaterialTheme.colorScheme.onSurfaceVariant) }
         Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.Bottom) {
-            AttachmentMenu(enabled = !busy, onSelect = { picker.launch(it) })
+            AttachmentMenu(enabled = !busy && canSend, onSelect = { picker.launch(it) })
             OutlinedTextField(draft, { draft = it }, modifier = Modifier.weight(1f),
-                placeholder = { Text("Conversar em #$channelName") }, maxLines = 4, enabled = !busy,
+                placeholder = { Text("Conversar em #$channelName") }, maxLines = 4, enabled = !busy && canSend,
                 shape = MaterialTheme.shapes.large, isError = draft.length > 2000)
             Spacer(Modifier.width(8.dp))
             FilledIconButton(onClick = { viewModel.send(draft) { draft = "" } },
-                modifier = Modifier.padding(bottom = 4.dp), enabled = !busy && (draft.isNotBlank() || attachment != null) && draft.length <= 2000) {
+                modifier = Modifier.padding(bottom = 4.dp), enabled = !busy && canSend && (draft.isNotBlank() || attachment != null) && draft.length <= 2000) {
                 Icon(Icons.Default.Send, "Enviar mensagem")
             }
         }

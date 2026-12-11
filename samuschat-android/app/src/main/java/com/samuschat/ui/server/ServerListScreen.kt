@@ -1,5 +1,7 @@
 package com.samuschat.ui.server
 
+import com.samuschat.data.model.serverCan
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -37,8 +39,16 @@ fun ServerListScreen(viewModel: ServerViewModel, email: String, visible: Boolean
     var channelType by rememberSaveable { mutableStateOf("TEXT") }
     var query by rememberSaveable { mutableStateOf("") }
     var inviteId by rememberSaveable { mutableStateOf("") }
+    var managementOpen by remember { mutableStateOf(false) }
+    var integrations by remember { mutableStateOf<Boolean?>(null) }
+    var inviteLink by rememberSaveable { mutableStateOf("") }
+    var inviteToken by remember { mutableStateOf<String?>(null) }
     val current = servers.firstOrNull { it.id == selectedId } ?: servers.firstOrNull()
     val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as com.samuschat.SamusChatApplication
+    LaunchedEffect(visible) { if (visible) viewModel.refresh() }
+    if (current != null && integrations != null) key(current.id, integrations) { ServerIntegrations(app, current, integrations == true) { integrations = null } }
+    inviteToken?.let { token -> ServerInvitePreview(app, token, { inviteToken = null }) { id -> selectedId = id; viewModel.refresh(); sheet = null; inviteLink = "" } }
+    if (current != null && managementOpen) key(current.id) { ServerManagement(app,current,email,{viewModel.refresh()}){managementOpen=false} }
     val presence = rememberVoicePresence(app, current?.id, visible)
     var viewing by remember { mutableStateOf<com.samuschat.ui.call.CallContact?>(null) }
     viewing?.let { person -> PublicProfileSheet(app, person.email, person) { viewing = null } }
@@ -103,10 +113,15 @@ fun ServerListScreen(viewModel: ServerViewModel, email: String, visible: Boolean
                         }
                     }
                     if (current.myRole == "ADMIN" || current.ownerEmail == email) TextButton(onClick = { viewModel.error.value = null; appearanceOpen = true }, enabled = !busy) { Text("Personalizar servidor") }
+                    if (serverCan(current,"INVITE_MEMBERS",email) || serverCan(current,"MANAGE_BOTS",email)) Row {
+                        if(serverCan(current,"INVITE_MEMBERS",email)) TextButton(onClick = { integrations = false }, enabled = !busy) { Text("Convidar amigos") }
+                        if(serverCan(current,"MANAGE_BOTS",email)) TextButton(onClick = { integrations = true }, enabled = !busy) { Text("Bots e integrações") }
+                    }
+                    if (listOf("MANAGE_SERVER","MANAGE_CHANNELS","MANAGE_ROLES","MODERATE_MEMBERS","VIEW_AUDIT").any { serverCan(current,it,email) }) TextButton(enabled=!busy,onClick={managementOpen=true}){ Text("Gerenciar servidor") }
                     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("CANAIS", Modifier.weight(1f), style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (current.myRole == "ADMIN" || current.ownerEmail == email) IconButton(onClick = { name = ""; channelType = "TEXT"; openSheet("channel") }, enabled = !busy) {
+                        if (serverCan(current,"MANAGE_CHANNELS",email)) IconButton(onClick = { name = ""; channelType = "TEXT"; openSheet("channel") }, enabled = !busy) {
                             Icon(Icons.Default.Add, "Criar canal")
                         }
                         IconButton(onClick = { viewModel.refresh() }, enabled = !busy) {
@@ -121,7 +136,7 @@ fun ServerListScreen(viewModel: ServerViewModel, email: String, visible: Boolean
                                 color = ChatBackground, shape = RoundedCornerShape(8.dp)) {
                                 Row(Modifier.padding(horizontal = 12.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Text("#", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(channel.name, Modifier.weight(1f).padding(start = 12.dp), style = MaterialTheme.typography.titleMedium)
+                                    Text(channel.name + (if(channel.privateChannel) " \uD83D\uDD12" else "") + (if(channel.archived) " (arquivado)" else ""), Modifier.weight(1f).padding(start = 12.dp), style = MaterialTheme.typography.titleMedium)
                                     Icon(Icons.Default.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
@@ -131,7 +146,7 @@ fun ServerListScreen(viewModel: ServerViewModel, email: String, visible: Boolean
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         item { Text("CANAIS DE CHAMADA", Modifier.padding(12.dp), style = MaterialTheme.typography.labelSmall) }
-                        items(current.channels.filter { it.type == "VOICE" }, key = { it.id }) { channel ->
+                        items(current.channels.filter { it.type == "VOICE" && !it.archived && serverCan(current,"JOIN_VOICE",email) }, key = { it.id }) { channel ->
                             Column {
                             Surface(onClick = { onChannelClick(channel.id, channel.name, channel.type) }, modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp), color = ChatBackground, shape = RoundedCornerShape(8.dp)) {
                                 Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -214,6 +229,14 @@ fun ServerListScreen(viewModel: ServerViewModel, email: String, visible: Boolean
                         Text("Nenhum servidor encontrado na sua lista.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     item { HorizontalDivider(Modifier.padding(vertical = 8.dp)) }
+                    item {
+                        Text("Recebeu um link de convite?", style = MaterialTheme.typography.titleMedium)
+                        OutlinedTextField(inviteLink, { inviteLink = it.take(2048) }, Modifier.fillMaxWidth(), label = { Text("Link do convite") }, singleLine = true, enabled = !busy)
+                        TextButton(enabled = !busy && inviteLink.isNotBlank(), onClick = {
+                            val token = com.samuschat.util.serverInviteToken(inviteLink, com.samuschat.util.Constants.BASE_URL)
+                            if (token != null) inviteToken = token else viewModel.error.value = "Use um link de convite deste SamusChat."
+                        }) { Text("Ver convite") }
+                    }
                     item {
                         Text("Recebeu um código?", style = MaterialTheme.typography.titleMedium)
                         Text("Peça o código a um administrador para entrar.", color = MaterialTheme.colorScheme.onSurfaceVariant)

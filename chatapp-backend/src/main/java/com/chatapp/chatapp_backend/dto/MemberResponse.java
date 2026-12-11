@@ -10,5 +10,7 @@ public class MemberResponse {
     private String username;
     private String avatarUrl;
     private String role;
+    private String customRoleId;
+    private java.time.Instant mutedUntil;
     private LocalDateTime joinedAt;
 }

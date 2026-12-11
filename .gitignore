@@ -48,3 +48,6 @@ Thumbs.db
 
 # Isolated production checkouts and release preparation (never deploy this directory).
 .release/
+.samuschat-cursor-*.json
+.samuschat-cursor-*.json.tmp
+__pycache__/

@@ -31,15 +31,17 @@ fun MessageBubble(message: Message, isOwnMessage: Boolean, onEdit: ((String) -> 
     if (editing && onEdit != null) MessageEditDialog(message.content.orEmpty(), { editing = false }, onEdit)
     if (profileOpen) PublicProfileSheet(app, message.senderEmail) { profileOpen = false }
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        InitialAvatar(message.senderUsername, Modifier.clickable { profileOpen = true }, url = message.senderAvatarUrl)
+        InitialAvatar(message.senderUsername, Modifier.clickable(enabled = !message.senderBot) { profileOpen = true }, url = message.senderAvatarUrl)
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(message.senderUsername, Modifier.weight(1f, fill = false).clickable { profileOpen = true }, style = MaterialTheme.typography.bodyMedium,
+                Text(message.senderUsername, Modifier.weight(1f, fill = false).clickable(enabled = !message.senderBot) { profileOpen = true }, style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold, color = if (isOwnMessage) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface)
                 Text(message.createdAt.drop(11).take(5), style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (message.senderBot) Text("BOT", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
             }
             message.content?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
+            MessageInviteButton(message.content)
             if (message.editedAt != null) Text("editada", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (isOwnMessage && onEdit != null && !message.content.isNullOrBlank()) TextButton(onClick = { editing = true }, contentPadding = PaddingValues(0.dp)) { Text("Editar") }
             message.attachmentUrl?.let { path ->

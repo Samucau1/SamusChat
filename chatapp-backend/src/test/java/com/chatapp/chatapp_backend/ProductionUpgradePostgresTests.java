@@ -28,7 +28,7 @@ class ProductionUpgradePostgresTests {
                 sql.execute("INSERT INTO voice_presences(email,channel_id,seen_at) VALUES ('owner@example.test',81,CURRENT_TIMESTAMP)");
                 var latest = Flyway.configure().dataSource(url, "audit", "audit_test_only").schemas(schema).defaultSchema(schema).load();
                 latest.migrate(); latest.validate();
-                assertThat(latest.info().current().getVersion().toString()).isEqualTo("13");
+                assertThat(latest.info().current().getVersion().toString()).isEqualTo("16");
                 assertThat(latest.info().pending()).isEmpty();
                 try (var rows=sql.executeQuery("SELECT muted,camera_enabled,sharing FROM voice_presences WHERE email='owner@example.test'")) {
                     assertThat(rows.next()).isTrue();

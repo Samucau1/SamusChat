@@ -24,6 +24,8 @@ public class ServerMapper {
                 .backgroundUrl(server.getBackgroundUrl())
                 .accentColor(server.getAccentColor())
                 .name(server.getName())
+                .welcomeChannelId(server.getWelcomeChannelId())
+                .antiSpam(server.isAntiSpam())
                 .description(server.getDescription())
                 .ownerEmail(server.getOwnerEmail())
                 .createdAt(server.getCreatedAt())
@@ -42,6 +44,8 @@ public class ServerMapper {
                 .id(channel.getId())
                 .name(channel.getName())
                 .type(channel.getType())
+                .position(channel.getPosition()).archived(channel.isArchived()).privateChannel(channel.isPrivateChannel())
+                .allowedRoles(com.chatapp.chatapp_backend.service.PermissionService.csv(channel.getAllowedRoles())).slowModeSeconds(channel.getSlowModeSeconds())
                 .createdAt(channel.getCreatedAt())
                 .build();
     }

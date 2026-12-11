@@ -12,6 +12,10 @@ public class ServerResponse {
     @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
     private String inviteCode;
     private String myRole;
+    private java.util.Set<String> myPermissions;
+    private java.time.Instant myMutedUntil;
+    private Long welcomeChannelId;
+    private boolean antiSpam;
     private String iconUrl;
     private String bannerUrl;
     private String backgroundUrl;

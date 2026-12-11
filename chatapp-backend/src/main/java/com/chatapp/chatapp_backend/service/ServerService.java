@@ -30,6 +30,8 @@ public class ServerService {
     private final ServerFactory serverFactory;
     private final ServerMapper serverMapper;
     private final ServerInviteCodes inviteCodes;
+    private final com.chatapp.chatapp_backend.repository.UserRepository users;
+    private final ServerAuditService audit;
 
     @Transactional
     public ServerResponse createServer(String ownerEmail, ServerRequest request) {
@@ -43,6 +45,7 @@ public class ServerService {
 
         Channel defaultChannel = serverFactory.createDefaultChannel(server);
         channelRepository.save(defaultChannel);
+        server.setWelcomeChannelId(defaultChannel.getId());
 
         serverMemberRepository.save(
                 serverFactory.createMember(ownerEmail, server, "ADMIN")
@@ -55,6 +58,7 @@ public class ServerService {
     public List<ServerResponse> getMyServers(String email) {
         return serverMemberRepository.findByUserEmail(email)
                 .stream()
+                .filter(member -> permissionService.isMember(member.getServer().getId(),email))
                 .map(ServerMember::getServer)
                 .map(server -> toResponse(server, email))
                 .collect(Collectors.toList());
@@ -71,7 +75,7 @@ public class ServerService {
         validateChannelName(request.getName());
 
         Server server = findServer(serverId);
-        permissionService.requireAdmin(serverId, email);
+        permissionService.require(serverId, email, "MANAGE_CHANNELS");
 
         String type = request.getType() == null ? "TEXT" : request.getType();
         if (!type.equals("TEXT") && !type.equals("VOICE")) throw new IllegalArgumentException("Tipo de canal invalido");
@@ -80,7 +84,9 @@ public class ServerService {
         channel.setName(request.getName().trim());
         channel.setType(type);
         channel.setServer(server);
+        channel.setPosition(channelRepository.findByServerId(serverId).stream().mapToInt(Channel::getPosition).max().orElse(-1)+1);
         channelRepository.save(channel);
+        audit.record(serverId,email,"CHANNEL_CREATED",channel.getId().toString(),channel.getName());
 
         return serverMapper.toChannelResponse(channel);
     }
@@ -100,6 +106,8 @@ public class ServerService {
 
     private String addMember(String email, Server server) {
         Long serverId = server.getId();
+        users.lockedByEmail(email).orElseThrow();
+        permissionService.requireNotBanned(serverId,email);
 
         if (serverMemberRepository.existsByServerIdAndUserEmail(serverId, email)) {
             throw new RuntimeException("Voce ja e membro deste servidor");
@@ -130,10 +138,14 @@ public class ServerService {
     }
 
     private ServerResponse toResponse(Server server, String email) {
-        List<Channel> channels = channelRepository.findByServerId(server.getId());
+        List<Channel> channels = channelRepository.findByServerId(server.getId()).stream().filter(c->permissionService.canRead(c,email))
+            .sorted(java.util.Comparator.comparingInt(Channel::getPosition).thenComparing(Channel::getId)).toList();
         ServerResponse response = serverMapper.toResponse(server, channels);
         String role = permissionService.getRole(server.getId(), email);
         response.setMyRole(role);
+        response.setMyPermissions(permissionService.effective(server.getId(),email));
+        serverMemberRepository.findByServerIdAndUserEmail(server.getId(),email).ifPresent(m->response.setMyMutedUntil(m.getMutedUntil()));
+        if(channels.stream().noneMatch(c->c.getId().equals(response.getWelcomeChannelId()))) response.setWelcomeChannelId(null);
         if ("ADMIN".equals(role)) {
             inviteCodes.ensureCode(server);
             response.setInviteCode(server.getInviteCode());

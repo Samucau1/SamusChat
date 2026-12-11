@@ -1,15 +1,17 @@
 export interface PublicProfile { publicId: string; username: string; avatarUrl?: string; bannerUrl?: string; backgroundUrl?: string; accentColor?: string; bio?: string; relationship: 'SELF' | 'NONE' | 'FRIEND' | 'INCOMING' | 'OUTGOING' }
 export interface User { publicId?: string; id: number; username: string; email: string; avatarUrl?: string; bannerUrl?: string; backgroundUrl?: string; accentColor?: string; bio?: string }
-export interface Channel { id: number; name: string; type: string }
-export interface ApiServer { id: number; inviteCode?: string; myRole?: MemberRole; name: string; description?: string; ownerEmail?: string; channels: Channel[]; iconUrl?: string; bannerUrl?: string; backgroundUrl?: string; accentColor?: string }
+export interface Channel { id: number; name: string; type: string; position?: number; archived?: boolean; privateChannel?: boolean; allowedRoles?: string[]; slowModeSeconds?: number }
+export interface ApiServer { id: number; inviteCode?: string; myRole?: MemberRole; myPermissions?: string[]; myMutedUntil?: string; welcomeChannelId?: number | null; antiSpam?: boolean; name: string; description?: string; ownerEmail?: string; channels: Channel[]; iconUrl?: string; bannerUrl?: string; backgroundUrl?: string; accentColor?: string }
+export interface ServerInvite { id: string; serverId: number; serverName: string; description?: string; iconUrl?: string; expiresAt: string; maxUses: number; uses: number; revoked: boolean; member: boolean; token?: string }
+export interface ServerBot { id: string; name: string; owner: boolean; enabled: boolean; readMessages: boolean; sendMessages: boolean; token?: string }
 export interface Contact { email: string; username: string; avatarUrl?: string }
 export type MemberRole = 'ADMIN' | 'MOD' | 'USER';
-export interface Member { id: number; userEmail: string; username: string; avatarUrl?: string; role: MemberRole; joinedAt: string }
+export interface Member { id: number; userEmail: string; username: string; avatarUrl?: string; role: MemberRole; customRoleId?: string | null; mutedUntil?: string | null; joinedAt: string }
 export interface VoiceMediaState { muted: boolean; cameraEnabled: boolean; sharing: boolean }
 export interface VoiceParticipant extends Contact { muted?: boolean | null; cameraEnabled?: boolean | null; sharing?: boolean | null }
-export interface VoiceRoom { channelId: number; participants: VoiceParticipant[]; sessions: CallSession[]; capacity: number }
+export interface VoiceRoom { channelId: number; participants: VoiceParticipant[]; sessions: CallSession[]; capacity: number; canStream?: boolean }
 export interface VoicePresence { channelId: number; participants: VoiceParticipant[] }
-export interface ApiMessage { editedAt?: string | null; recipientEmail?: string; id: number; content: string | null; senderEmail: string; senderUsername: string; senderAvatarUrl?: string; createdAt: string; attachmentUrl?: string; attachmentType?: string; attachmentName?: string; type?: string }
+export interface ApiMessage { senderBot?: boolean; editedAt?: string | null; recipientEmail?: string; id: number; content: string | null; senderEmail: string; senderUsername: string; senderAvatarUrl?: string; createdAt: string; attachmentUrl?: string; attachmentType?: string; attachmentName?: string; type?: string }
 export interface CallSession { id: string; caller: string; callee: string; state: string; offer: string | null; answer: string | null; channelId: number | null }
 export class ApiError extends Error { constructor(message: string, public status: number, public retryAfterMs = 0) { super(message); } }
 export class ApiRepository {
@@ -105,6 +107,13 @@ export class ApiRepository {
     return this.request<T>(path, { method: 'POST', body });
   }
   servers() { return this.request<ApiServer[]>('/api/servers'); }
+  management(id: number) { return this.request<import('./serverManagement').Management>(`/api/servers/${id}/management`); }
+  saveServerSettings(id: number, data: import('./serverManagement').ServerSettingsData) { return this.request<void>(`/api/servers/${id}/management`, { method: 'PUT', body: JSON.stringify(data) }); }
+  saveChannelSettings(id: number, channelId: number, data: import('./serverManagement').ChannelSettingsData) { return this.request<Channel>(`/api/servers/${id}/management/channels/${channelId}`, { method: 'PUT', body: JSON.stringify(data) }); }
+  saveCustomRole(id: number, roleId: string | null, data: Omit<import('./serverManagement').CustomRole,'id'>) { return this.request<import('./serverManagement').CustomRole>(`/api/servers/${id}/management/roles${roleId ? '/' + encodeURIComponent(roleId) : ''}`, { method: roleId ? 'PUT' : 'POST', body: JSON.stringify(data) }); }
+  deleteCustomRole(id: number, roleId: string) { return this.request<void>(`/api/servers/${id}/management/roles/${encodeURIComponent(roleId)}`, { method: 'DELETE' }); }
+  assignCustomRole(id: number, userEmail: string, roleId: string | null) { return this.request<void>(`/api/servers/${id}/management/assignment`, { method: 'PUT', body: JSON.stringify({ userEmail, roleId }) }); }
+  moderateMember(id: number, userEmail: string, action: string, reason: string, minutes = 0) { return this.post<void>(`/api/servers/${id}/management/moderation`, { userEmail, action, reason, minutes }); }
   server(id: number) { return this.request<ApiServer>(`/api/servers/${id}`); }
   members(id: number) { return this.request<Member[]>(`/api/servers/${id}/members`); }
   voicePresence(id: number, signal?: AbortSignal) { return this.request<VoicePresence[]>(`/api/servers/${id}/voice-presence`, { signal }); }
@@ -120,6 +129,16 @@ export class ApiRepository {
 
   createServer(name: string, description: string) { return this.post<ApiServer>('/api/servers', { name, description }); }
   joinServer(code: string) { return this.post<string>('/api/servers/join', { code }); }
+  serverInvites(id: number) { return this.request<ServerInvite[]>(`/api/servers/${id}/invites`); }
+  createServerInvite(id: number, hours: number, maxUses: number) { return this.post<ServerInvite>(`/api/servers/${id}/invites`, { hours, maxUses }); }
+  revokeServerInvite(id: number, inviteId: string) { return this.request<void>(`/api/servers/${id}/invites/${encodeURIComponent(inviteId)}`, { method: 'DELETE' }); }
+  previewServerInvite(token: string, signal?: AbortSignal) { return this.request<ServerInvite>('/api/server-invites/preview', { method: 'POST', body: JSON.stringify({ token }), signal }); }
+  acceptServerInvite(token: string) { return this.post<ServerInvite>('/api/server-invites/join', { token }); }
+  serverBots(id: number) { return this.request<ServerBot[]>(`/api/servers/${id}/bots`); }
+  createServerBot(id: number, name: string, readMessages: boolean, sendMessages: boolean) { return this.post<ServerBot>(`/api/servers/${id}/bots`, { name, readMessages, sendMessages }); }
+  installServerBot(id: number, botId: string, readMessages: boolean, sendMessages: boolean) { return this.post<ServerBot>(`/api/servers/${id}/bots/install`, { botId, readMessages, sendMessages }); }
+  botCredential(id: number, botId: string, revoke: boolean) { return this.request<ServerBot>(`/api/servers/${id}/bots/${encodeURIComponent(botId)}/token`, { method: revoke ? 'DELETE' : 'POST' }); }
+  uninstallServerBot(id: number, botId: string) { return this.request<void>(`/api/servers/${id}/bots/${encodeURIComponent(botId)}`, { method: 'DELETE' }); }
   createChannel(id: number, name: string, type: 'TEXT' | 'VOICE' = 'TEXT') { return this.post<Channel>(`/api/servers/${id}/channels`, { name, type }); }
   editMessage(conversation: { channelId?: number; contact?: string }, id: number, content: string) {
     const path = conversation.channelId !== undefined ? `/api/channels/${conversation.channelId}/messages/${id}` :

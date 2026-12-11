@@ -132,7 +132,8 @@ class CallViewModel(private val app: SamusChatApplication, val email: String) : 
                         val transient = error is java.io.IOException || error is com.samuschat.data.repository.ApiFailure &&
                             (error.status == 429 || error.status in 500..599)
                         val graceMs = 20000L
-                        if ((state.call != null || state.room != null) && !transient && (error is IllegalStateException || System.currentTimeMillis() - lastSuccess > graceMs)) {
+                        val denied = error is com.samuschat.data.repository.ApiFailure && error.status in listOf(401,403,404)
+                        if ((state.call != null || state.room != null) && !transient && (denied || error is IllegalStateException || System.currentTimeMillis() - lastSuccess > graceMs)) {
                             end(); mutable.value = mutable.value.copy(error = error.message ?: "Conexão perdida. A chamada foi encerrada.")
                         } else if (foreground) mutable.value = mutable.value.copy(error = error.message ?: "Falha ao atualizar chamadas")
                     }
@@ -400,6 +401,10 @@ class CallViewModel(private val app: SamusChatApplication, val email: String) : 
         roomRtc?.let { engine ->
             if (mutable.value.cameraEnabled) { engine.stopCamera(); mutable.value = mutable.value.copy(cameraEnabled = false); return@execute }
             check(foreground) { "Abra a chamada para ligar a câmera" }
+            mutable.value.room?.let { room ->
+                check(room.canStream != false) { "Seu cargo não permite usar câmera ou transmitir neste servidor." }
+                app.api.roomMedia(app.tokens.authorization(),room.channelId,VoiceMediaState(mutable.value.muted,true,mutable.value.sharing)).data()
+            }
             service(camera = true, screen = mutable.value.sharing)
             if (roomRtc !== engine) return@execute
             engine.startCamera(); mutable.value = mutable.value.copy(cameraEnabled = true)
@@ -425,6 +430,10 @@ class CallViewModel(private val app: SamusChatApplication, val email: String) : 
     fun share(permission: Intent) = execute {
         roomRtc?.let { engine ->
             if (mutable.value.sharing) return@execute
+            mutable.value.room?.let { room ->
+                check(room.canStream != false) { "Seu cargo não permite transmitir neste servidor." }
+                app.api.roomMedia(app.tokens.authorization(),room.channelId,VoiceMediaState(mutable.value.muted,mutable.value.cameraEnabled,true)).data()
+            }
             service(screen = true, camera = mutable.value.cameraEnabled)
             if (roomRtc !== engine) return@execute
             try {

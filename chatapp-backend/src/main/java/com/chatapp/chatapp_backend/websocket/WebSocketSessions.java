@@ -40,6 +40,6 @@ public class WebSocketSessions implements ChannelInterceptor {
         if (destination.equals("/queue/direct-messages-user" + id) || destination.equals("/queue/direct-messages-edits-user" + id)) return external(message);
         if (!destination.matches("/topic/channel/[0-9]+")) return null;
         var target = channels.findById(Long.valueOf(destination.substring("/topic/channel/".length())));
-        return target.isPresent() && permissions.isMember(target.get().getServer().getId(), session.email) ? external(message) : null;
+        return target.isPresent() && permissions.canRead(target.get(),session.email) ? external(message) : null;
     }
 }

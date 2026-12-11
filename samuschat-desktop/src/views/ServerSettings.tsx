@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ApiServer } from '../models/apiRepository';
+import { can } from '../models/serverManagement';
 
-export function ServerSettings({ server, admin, busy, channel, members, appearance, leave, refresh }: {
+export function ServerSettings({ server, admin, busy, channel, members, appearance, leave, refresh, invite, bots, manage }: {
   server: ApiServer; admin: boolean; busy: boolean;
   channel(): void; members(): void; appearance(): void; leave(): void; refresh(): void;
+  invite(): void; bots(): void;
+  manage(): void;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -23,8 +26,11 @@ export function ServerSettings({ server, admin, busy, channel, members, appearan
     </button>
     {open && <section id="server-settings-actions" className="server-settings-panel" aria-label="Ações do servidor">
       <h2>Configurações do servidor</h2>
+      {(can(server,'MANAGE_SERVER')||can(server,'MANAGE_CHANNELS')||can(server,'MANAGE_ROLES')||can(server,'MODERATE_MEMBERS')||can(server,'VIEW_AUDIT')) && <button disabled={busy} onClick={() => act(manage)}>Gerenciar servidor</button>}
+      {can(server,'INVITE_MEMBERS') && <button disabled={busy} onClick={() => act(invite)}>Convidar amigos</button>}
+      {can(server,'MANAGE_BOTS') && <button disabled={busy} onClick={() => act(bots)}>Bots e integrações</button>}
       {admin && <div className="server-invite"><span>Código do servidor</span>{server.inviteCode ? <code>{server.inviteCode}</code> : <small>O código estará disponível após a atualização da API.</small>}<small>Visível apenas para administradores. Compartilhe com quem deseja convidar.</small></div>}
-      {admin && <button disabled={busy} onClick={() => act(channel)}>Criar canal</button>}
+      {can(server,'MANAGE_CHANNELS') && <button disabled={busy} onClick={() => act(channel)}>Criar canal</button>}
       <button disabled={busy} onClick={() => act(members)}>Membros do servidor</button>
       {admin && <button disabled={busy} onClick={() => act(appearance)}>Personalizar servidor</button>}
       <button disabled={busy} onClick={() => act(refresh)}>Atualizar lista</button>

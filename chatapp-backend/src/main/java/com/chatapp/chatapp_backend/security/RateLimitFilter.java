@@ -38,7 +38,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
         String ip = getClientIp(request);
         String path = request.getRequestURI();
 
-        Bucket bucket = request.getMethod().equals("POST") && path.matches("/api/servers/(?:[^/]+/)?join")
+        Bucket bucket = request.getMethod().equals("POST") && (path.matches("/api/servers/(?:[^/]+/)?join") || path.equals("/api/server-invites/join"))
                 ? rateLimitConfig.resolveInviteBucket(ip)
                 : path.startsWith("/api/auth")
                 ? rateLimitConfig.resolveAuthBucket(ip)

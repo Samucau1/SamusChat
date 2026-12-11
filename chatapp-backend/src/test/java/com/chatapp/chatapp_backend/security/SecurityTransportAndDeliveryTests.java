@@ -27,11 +27,11 @@ class SecurityTransportAndDeliveryTests {
         var sessions=new WebSocketSessions(jwt,channels,permissions);sessions.connect("session","owner@example.test","jwt");
         var server=new com.chatapp.chatapp_backend.entity.Server();server.setId(9L);
         var target=new com.chatapp.chatapp_backend.entity.Channel();target.setId(7L);target.setServer(server);
-        when(jwt.isTokenValid("jwt")).thenReturn(true);when(channels.findById(7L)).thenReturn(Optional.of(target));when(permissions.isMember(9L,"owner@example.test")).thenReturn(true);
+        when(jwt.isTokenValid("jwt")).thenReturn(true);when(channels.findById(7L)).thenReturn(Optional.of(target));when(permissions.canRead(target,"owner@example.test")).thenReturn(true);
         var headers=SimpMessageHeaderAccessor.create(SimpMessageType.MESSAGE);headers.setSessionId("session");headers.setDestination("/topic/channel/7");
         var message=MessageBuilder.createMessage(new byte[]{1},headers.getMessageHeaders());
         assertThat(sessions.preSend(message,null)).isSameAs(message);
-        when(permissions.isMember(9L,"owner@example.test")).thenReturn(false);assertThat(sessions.preSend(message,null)).isNull();
+        when(permissions.canRead(target,"owner@example.test")).thenReturn(false);assertThat(sessions.preSend(message,null)).isNull();
         when(jwt.isTokenValid("jwt")).thenReturn(false);assertThat(sessions.preSend(message,null)).isNull();
     }
 }
