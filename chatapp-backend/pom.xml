@@ -11,7 +11,7 @@
 
 	<groupId>com.chatapp</groupId>
 	<artifactId>chatapp-backend</artifactId>
-	<version>1.5.1</version>
+	<version>1.6.1</version>
 
 	<properties>
 		<java.version>21</java.version>

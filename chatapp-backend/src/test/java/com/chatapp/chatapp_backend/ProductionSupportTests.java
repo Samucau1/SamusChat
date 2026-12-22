@@ -36,7 +36,7 @@ class ProductionSupportTests {
 
     @Test
     void migrationCreatesSchemaThatHibernateValidates() {
-        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("16");
+        assertThat(flyway.info().current().getVersion().toString()).isEqualTo("17");
         assertThat(flyway.info().pending()).isEmpty();
     }
 
