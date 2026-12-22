@@ -1,13 +1,13 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 
-export type ThemeName = 'purple' | 'black-green' | 'blue' | 'black-orange' | 'pink-eclipse' | 'midnight' | 'absolute-black' | 'ultraviolet';
+export type ThemeName = 'purple' | 'black-green' | 'blue' | 'black-orange' | 'pink-eclipse' | 'midnight' | 'absolute-black' | 'ultraviolet' | 'aurora' | 'ocean' | 'forest' | 'amber' | 'graphite';
 const storageKey = 'samuschat.web.theme';
 function readTheme(): ThemeName {
   try {
     const value = localStorage.getItem(storageKey);
     return value === 'black-green' || value === 'blue' || value === 'black-orange'
       || value === 'pink-eclipse' || value === 'midnight' || value === 'absolute-black'
-      || value === 'ultraviolet' ? value : 'purple';
+      || value === 'ultraviolet' || value === 'aurora' || value === 'ocean' || value === 'forest' || value === 'amber' || value === 'graphite' ? value : 'purple';
   }
   catch { return 'purple'; }
 }

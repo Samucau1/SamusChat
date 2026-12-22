@@ -9,6 +9,11 @@ import java.util.List;
 @Builder
 public class ServerResponse {
     private Long id;
+    private String spaceType;
+    private String premiumPlan;
+    private int premiumSeatLimit;
+    private int premiumSeatsUsed;
+    private boolean premiumInThisSpace;
     @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
     private String inviteCode;
     private String myRole;

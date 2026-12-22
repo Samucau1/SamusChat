@@ -18,7 +18,7 @@ import retrofit2.converter.gson.GsonConverterFactory
 
 class Beta150ContractsTest {
     @Test fun themesHaveStableWebKeysAndBlackRemainsOpaque() {
-        assertEquals(8, AppTheme.values().size)
+        assertEquals(13, AppTheme.values().size)
         for (theme in AppTheme.values()) assertEquals(theme, AppTheme.fromKey(theme.key))
         assertEquals(AppTheme.BLUE, AppTheme.fromKey("obsolete"))
         assertEquals(Color.Black, AppTheme.BLACK.chat)

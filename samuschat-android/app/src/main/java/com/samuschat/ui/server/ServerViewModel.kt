@@ -30,9 +30,9 @@ class ServerViewModel(app: SamusChatApplication) : AppViewModel(app) {
         servers.value = app.servers.list()
         onSuccess()
     }
-    fun create(name: String, onSuccess: (Long) -> Unit) = runTask {
+    fun create(name: String, work: Boolean = false, onSuccess: (Long) -> Unit) = runTask {
         require(name.isNotBlank()) { "Informe o nome do servidor" }
-        val created = app.servers.create(name)
+        val created = app.servers.create(name, work)
         servers.value = app.servers.list()
         onSuccess(created.id)
     }

@@ -1,4 +1,5 @@
 package com.samuschat.ui.server
+import com.samuschat.data.repository.data
 
 import com.samuschat.data.model.serverCan
 
@@ -28,8 +29,10 @@ import com.samuschat.ui.theme.*
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ServerListScreen(viewModel: ServerViewModel, email: String, visible: Boolean = true, onChannelClick: (Long, String, String) -> Unit) {
-    val servers by viewModel.servers.collectAsStateWithLifecycle()
+fun ServerListScreen(viewModel: ServerViewModel, email: String, visible: Boolean = true, spaceType: String = "COMMUNITY", onJoinedSpace: (String) -> Unit = {}, onChannelClick: (Long, String, String) -> Unit) {
+    val allServers by viewModel.servers.collectAsStateWithLifecycle()
+    val servers = allServers.filter { if (spaceType == "WORK") it.spaceType == "WORK" else it.spaceType != "WORK" }
+    var testTeamsEnabled by remember { mutableStateOf(false) }
     val busy by viewModel.busy.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
     var appearanceOpen by rememberSaveable { mutableStateOf(false) }
@@ -45,9 +48,9 @@ fun ServerListScreen(viewModel: ServerViewModel, email: String, visible: Boolean
     var inviteToken by remember { mutableStateOf<String?>(null) }
     val current = servers.firstOrNull { it.id == selectedId } ?: servers.firstOrNull()
     val app = androidx.compose.ui.platform.LocalContext.current.applicationContext as com.samuschat.SamusChatApplication
-    LaunchedEffect(visible) { if (visible) viewModel.refresh() }
+    LaunchedEffect(visible) { if (visible) { viewModel.refresh(); try { testTeamsEnabled = app.api.workCapabilities(app.tokens.authorization()).data()["testTeamsEnabled"] == true } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled } catch (_: Exception) { testTeamsEnabled = false } } }
     if (current != null && integrations != null) key(current.id, integrations) { ServerIntegrations(app, current, integrations == true) { integrations = null } }
-    inviteToken?.let { token -> ServerInvitePreview(app, token, { inviteToken = null }) { id -> selectedId = id; viewModel.refresh(); sheet = null; inviteLink = "" } }
+    inviteToken?.let { token -> ServerInvitePreview(app, token, { inviteToken = null }) { id -> selectedId = id; viewModel.refresh(); sheet = null; inviteLink = ""; onJoinedSpace("REFRESH:$id") } }
     if (current != null && managementOpen) key(current.id) { ServerManagement(app,current,email,{viewModel.refresh()}){managementOpen=false} }
     val presence = rememberVoicePresence(app, current?.id, visible)
     var viewing by remember { mutableStateOf<com.samuschat.ui.call.CallContact?>(null) }
@@ -59,13 +62,13 @@ fun ServerListScreen(viewModel: ServerViewModel, email: String, visible: Boolean
         // These primary actions remain fixed at the requested top corners.
         Row(Modifier.fillMaxWidth().background(RailBackground).padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            FilledIconButton(onClick = { openSheet("create") },
+            FilledIconButton(onClick = { openSheet("create") }, enabled = spaceType != "WORK" || testTeamsEnabled,
                 colors = IconButtonDefaults.filledIconButtonColors(containerColor = Blurple)) {
-                Icon(Icons.Default.Add, contentDescription = "Criar servidor")
+                Icon(Icons.Default.Add, contentDescription = if (spaceType == "WORK") "Criar equipe de teste" else "Criar comunidade")
             }
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 Text("SamusChat", style = MaterialTheme.typography.titleLarge)
-                Text("SEUS SERVIDORES", style = MaterialTheme.typography.labelSmall,
+                Text(if (spaceType == "WORK") "TRABALHO" else "COMUNIDADES", style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             IconButton(onClick = { openSheet("search") }) {
@@ -104,6 +107,7 @@ fun ServerListScreen(viewModel: ServerViewModel, email: String, visible: Boolean
                     Box(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(appearanceColor(current.accentColor, Color(0xFF252A68)).copy(alpha = 0.65f), PanelBackground)))
                         .padding(horizontal = 20.dp, vertical = 24.dp)) {
                         Column {
+                            if (current.spaceType == "WORK") Text("Premium de teste: ${current.premiumSeatsUsed} de ${current.premiumSeatLimit} licenças em uso. Sem cobrança.", color = MaterialTheme.colorScheme.primary)
                             Text(current.name, style = MaterialTheme.typography.headlineMedium)
                             Spacer(Modifier.height(6.dp))
                             Text(current.description?.takeIf { it.isNotBlank() } ?: "Seu espaço para conversar e compartilhar.",
@@ -188,11 +192,11 @@ fun ServerListScreen(viewModel: ServerViewModel, email: String, visible: Boolean
                 verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 item {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(when (sheet) { "create" -> "Crie seu servidor"; "channel" -> "Criar canal"; else -> "Procurar servidor" },
+                        Text(when (sheet) { "create" -> if (spaceType == "WORK") "Equipe de teste" else "Crie sua comunidade"; "channel" -> "Criar canal"; else -> "Procurar servidor" },
                             Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
                         IconButton(onClick = { sheet = null }, enabled = !busy) { Icon(Icons.Default.Close, "Fechar") }
                     }
-                    Text(when (sheet) { "create" -> "Um lugar só seu para reunir a galera."; "channel" -> "Escolha um canal de chat ou chamada."; else -> "Encontre seus servidores ou entre usando um ID." },
+                    Text(when (sheet) { "create" -> if (spaceType == "WORK") "10 licenças, incluindo o dono. Cada membro usa uma. Sem cobrança; gravação, transcrição e IA ficam para próximas etapas." else "Um lugar só seu para reunir a galera."; "channel" -> "Escolha um canal de chat ou chamada."; else -> "Encontre seus servidores ou entre usando um ID." },
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 error?.let { item { ErrorNotice(it) } }
@@ -211,9 +215,9 @@ fun ServerListScreen(viewModel: ServerViewModel, email: String, visible: Boolean
                             placeholder = { Text("Ex.: Cantinho dos games") }, singleLine = true, enabled = !busy)
                     }
                     item {
-                        Button(onClick = { viewModel.create(name) { selectedId = it; name = ""; sheet = null } },
+                        Button(onClick = { viewModel.create(name, spaceType == "WORK") { selectedId = it; name = ""; sheet = null } },
                             modifier = Modifier.fillMaxWidth(), enabled = !busy && name.isNotBlank() && name.trim().length <= 255) {
-                            Text(if (busy) "Criando…" else "Criar servidor", Modifier.padding(6.dp))
+                            Text(if (busy) "Criando…" else if (spaceType == "WORK") "Criar equipe de teste" else "Criar comunidade", Modifier.padding(6.dp))
                         }
                     }
                 } else {
@@ -246,7 +250,7 @@ fun ServerListScreen(viewModel: ServerViewModel, email: String, visible: Boolean
                             label = { Text("Código do servidor (3 caracteres)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii), enabled = !busy)
                     }
                     item {
-                        Button(onClick = { viewModel.join(inviteId) { selectedId = it; inviteId = ""; sheet = null } },
+                        Button(onClick = { viewModel.join(inviteId) { selectedId = it; inviteId = ""; sheet = null; onJoinedSpace(viewModel.servers.value.firstOrNull { server -> server.id == it }?.spaceType ?: "COMMUNITY") } },
                             modifier = Modifier.fillMaxWidth(), enabled = !busy && inviteId.trim().length == 3) {
                             Text(if (busy) "Entrando…" else "Entrar no servidor", Modifier.padding(6.dp))
                         }

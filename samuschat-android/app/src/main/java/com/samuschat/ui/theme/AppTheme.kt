@@ -17,7 +17,12 @@ enum class AppTheme(val key: String, val title: String, val accent: Color, val e
     PINK("pink-eclipse", "Rosa Eclipse", Color(0xFFF779BB), Color(0xFFFFACD4), Color(0xFF130910), Color(0xFF080407), Color(0xFF43192F), Color(0xFFD9B7C9), Color(0xFF99506F)),
     MIDNIGHT("midnight", "Azul Meia-noite", Color(0xFF76A9FF), Color(0xFFA3C6FF), Color(0xFF070E1D), Color(0xFF030710), Color(0xFF1B3358), Color(0xFFB7C9E3), Color(0xFF526F99)),
     BLACK("absolute-black", "Preto Absoluto", Color(0xFFD0D4DF), Color(0xFFEEEEF4), Color.Black, Color.Black, Color(0xFF26262E), Color(0xFFC2C2CC), Color(0xFF6C6C78)),
-    ULTRAVIOLET("ultraviolet", "Ultravioleta", Color(0xFFC69AFF), Color(0xFFE0B5FF), Color(0xFF10071E), Color(0xFF080410), Color(0xFF3A195A), Color(0xFFCCBAE2), Color(0xFF855AA8));
+    ULTRAVIOLET("ultraviolet", "Ultravioleta", Color(0xFFC69AFF), Color(0xFFE0B5FF), Color(0xFF10071E), Color(0xFF080410), Color(0xFF3A195A), Color(0xFFCCBAE2), Color(0xFF855AA8)),
+    AURORA("aurora", "Aurora", Color(0xFF66E0CF), Color(0xFFB3F4DB), Color(0xFF0C191B), Color(0xFF071012), Color(0xFF173A3B), Color(0xFFB4D4CF), Color(0xFF547B77), Color(0xFF0B1014), Color(0xFFF4F7FA)),
+    OCEAN("ocean", "Oceano", Color(0xFF64CAFF), Color(0xFFA1DDFF), Color(0xFF0B1724), Color(0xFF060E18), Color(0xFF183B55), Color(0xFFB8CCDF), Color(0xFF587C99), Color(0xFF0B1014), Color(0xFFF4F7FA)),
+    FOREST("forest", "Floresta", Color(0xFFB3DF83), Color(0xFFD1EFAE), Color(0xFF111B10), Color(0xFF090F08), Color(0xFF293E20), Color(0xFFC3D2B7), Color(0xFF6B815B), Color(0xFF0B1014), Color(0xFFF4F7FA)),
+    AMBER("amber", "Âmbar", Color(0xFFFFD078), Color(0xFFFFE3A9), Color(0xFF20170D), Color(0xFF120D07), Color(0xFF4A351A), Color(0xFFDDCDB2), Color(0xFF92784F), Color(0xFF0B1014), Color(0xFFF4F7FA)),
+    GRAPHITE("graphite", "Grafite", Color(0xFFC6CED9), Color(0xFFE9EDF3), Color(0xFF171A20), Color(0xFF0D0F13), Color(0xFF343B48), Color(0xFFC1C8D3), Color(0xFF747E90), Color(0xFF0B1014), Color(0xFFF4F7FA));
     companion object { fun fromKey(key: String?) = values().firstOrNull { it.key == key } ?: BLUE }
 }
 

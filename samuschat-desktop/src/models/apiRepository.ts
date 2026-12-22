@@ -1,7 +1,7 @@
 export interface PublicProfile { publicId: string; username: string; avatarUrl?: string; bannerUrl?: string; backgroundUrl?: string; accentColor?: string; bio?: string; relationship: 'SELF' | 'NONE' | 'FRIEND' | 'INCOMING' | 'OUTGOING' }
 export interface User { publicId?: string; id: number; username: string; email: string; avatarUrl?: string; bannerUrl?: string; backgroundUrl?: string; accentColor?: string; bio?: string }
 export interface Channel { id: number; name: string; type: string; position?: number; archived?: boolean; privateChannel?: boolean; allowedRoles?: string[]; slowModeSeconds?: number }
-export interface ApiServer { id: number; inviteCode?: string; myRole?: MemberRole; myPermissions?: string[]; myMutedUntil?: string; welcomeChannelId?: number | null; antiSpam?: boolean; name: string; description?: string; ownerEmail?: string; channels: Channel[]; iconUrl?: string; bannerUrl?: string; backgroundUrl?: string; accentColor?: string }
+export interface ApiServer { spaceType?: 'COMMUNITY' | 'WORK'; premiumPlan?: 'TEST'; premiumSeatLimit?: number; premiumSeatsUsed?: number; premiumInThisSpace?: boolean; id: number; inviteCode?: string; myRole?: MemberRole; myPermissions?: string[]; myMutedUntil?: string; welcomeChannelId?: number | null; antiSpam?: boolean; name: string; description?: string; ownerEmail?: string; channels: Channel[]; iconUrl?: string; bannerUrl?: string; backgroundUrl?: string; accentColor?: string }
 export interface ServerInvite { id: string; serverId: number; serverName: string; description?: string; iconUrl?: string; expiresAt: string; maxUses: number; uses: number; revoked: boolean; member: boolean; token?: string }
 export interface ServerBot { id: string; name: string; owner: boolean; enabled: boolean; readMessages: boolean; sendMessages: boolean; token?: string }
 export interface Contact { email: string; username: string; avatarUrl?: string }
@@ -127,6 +127,8 @@ export class ApiRepository {
     return action === 'remove' ? this.request<PublicProfile>(`/api/friends/${encodeURIComponent(id)}`, { method: 'DELETE' }) : this.post<PublicProfile>(`/api/friends/${encodeURIComponent(id)}/${action}`, {});
   }
 
+  workCapabilities() { return this.request<{testTeamsEnabled:boolean}>('/api/work-spaces/capabilities'); }
+  createTestTeam(name:string, description:string) { return this.post<ApiServer>('/api/work-spaces/test-team',{name,description}); }
   createServer(name: string, description: string) { return this.post<ApiServer>('/api/servers', { name, description }); }
   joinServer(code: string) { return this.post<string>('/api/servers/join', { code }); }
   serverInvites(id: number) { return this.request<ServerInvite[]>(`/api/servers/${id}/invites`); }

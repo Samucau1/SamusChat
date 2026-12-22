@@ -67,6 +67,8 @@ public class ServerInviteService {
         permissions.requireNotBanned(invite.getServer().getId(),email);
         active(invite);
         if (!members.existsByServerIdAndUserEmail(invite.getServer().getId(), email)) {
+            var lockedServer = servers.locked(invite.getServer().getId()).orElseThrow();
+            WorkSpaceService.requireSeat(lockedServer, members);
             var member = new ServerMember(); member.setUserEmail(email); member.setServer(invite.getServer()); member.setRole("USER");
             members.saveAndFlush(member); invite.setUses(invite.getUses() + 1);
         }

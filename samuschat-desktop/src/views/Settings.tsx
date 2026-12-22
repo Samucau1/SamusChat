@@ -10,6 +10,11 @@ const themes: { value: ThemeName; title: string; description: string }[] = [
   { value: 'midnight', title: 'Azul Meia-noite', description: 'Azul escuro em degradê até o preto absoluto.' },
   { value: 'absolute-black', title: 'Preto Absoluto', description: 'Fundo #000000 com superfícies grafite e detalhes prateados.' },
   { value: 'ultraviolet', title: 'Ultravioleta', description: 'Violeta intenso em degradê até o roxo escuro e preto.' },
+  { value: 'aurora', title: 'Aurora', description: 'Fundos escuros com detalhes verde-água.' },
+  { value: 'ocean', title: 'Oceano', description: 'Fundos escuros com detalhes azul-celeste.' },
+  { value: 'forest', title: 'Floresta', description: 'Fundos escuros com detalhes verde-folha.' },
+  { value: 'amber', title: 'Âmbar', description: 'Fundos escuros com detalhes dourados.' },
+  { value: 'graphite', title: 'Grafite', description: 'Fundos escuros com detalhes prateados.' },
 ];
 
 type SettingsProps = { children?: ReactNode; iconOnly?: boolean; profile?: (close: () => void) => ReactNode };

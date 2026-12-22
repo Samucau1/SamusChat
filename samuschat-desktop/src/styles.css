@@ -102,3 +102,9 @@ select{font:inherit;color:inherit;background:var(--rail);border:1px solid #4e505
 .server-management-dialog select { max-width:100%; padding:10px; border-radius:8px; background:var(--rail); color:inherit; }
 .read-only-channel { margin:12px 24px; padding:12px; border:1px solid var(--border-strong); border-radius:8px; }
 @media (max-width: 500px) { .management-fields { grid-template-columns: 1fr; } .management-list li { align-items: flex-start; flex-wrap: wrap; } }
+
+.space-tabs { display:flex; gap:4px; padding:10px 6px; flex-wrap:wrap; border-bottom:1px solid var(--border); }
+.space-tabs button { flex:1; padding:8px 4px; font-size:12px; }
+.space-tabs button[aria-pressed=true] { background:var(--brand); color:white; }
+.work-license-summary { padding:12px; margin-bottom:12px; border:1px solid var(--brand); border-radius:8px; }
+.work-license-summary p { margin:6px 0; }

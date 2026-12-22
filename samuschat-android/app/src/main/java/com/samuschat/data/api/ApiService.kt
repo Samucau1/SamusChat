@@ -72,6 +72,8 @@ interface ApiService {
     @PUT("api/users/me/username") suspend fun updateUsername(@Header("Authorization") token: String, @Query("newUsername") username: String): Response<ApiResponse<User>>
     @GET("api/servers") suspend fun servers(@Header("Authorization") token: String): Response<ApiResponse<List<Server>>>
     @GET("api/servers/{id}") suspend fun server(@Header("Authorization") token: String, @Path("id") id: Long): Response<ApiResponse<Server>>
+    @GET("api/work-spaces/capabilities") suspend fun workCapabilities(@Header("Authorization") token: String): Response<ApiResponse<Map<String, Boolean>>>
+    @POST("api/work-spaces/test-team") suspend fun createTestTeam(@Header("Authorization") token: String, @Body request: ServerRequest): Response<ApiResponse<Server>>
     @POST("api/servers") suspend fun createServer(@Header("Authorization") token: String, @Body request: ServerRequest): Response<ApiResponse<Server>>
     @POST("api/servers/join") suspend fun join(@Header("Authorization") token: String, @Body request: ServerJoinRequest): Response<ApiResponse<String>>
     @GET("api/servers/{id}/members") suspend fun members(@Header("Authorization") token: String, @Path("id") id: Long): Response<ApiResponse<List<MemberResponse>>>

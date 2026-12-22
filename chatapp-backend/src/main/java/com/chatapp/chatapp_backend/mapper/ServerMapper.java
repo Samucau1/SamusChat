@@ -19,6 +19,7 @@ public class ServerMapper {
 
         return ServerResponse.builder()
                 .id(server.getId())
+                .spaceType(server.getSpaceType()).premiumPlan(server.getPremiumPlan()).premiumSeatLimit(server.getPremiumSeatLimit())
                 .iconUrl(server.getIconUrl())
                 .bannerUrl(server.getBannerUrl())
                 .backgroundUrl(server.getBackgroundUrl())

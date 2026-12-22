@@ -107,6 +107,8 @@ public class ServerService {
     private String addMember(String email, Server server) {
         Long serverId = server.getId();
         users.lockedByEmail(email).orElseThrow();
+        server = serverRepository.locked(serverId).orElseThrow();
+        WorkSpaceService.requireSeat(server, serverMemberRepository);
         permissionService.requireNotBanned(serverId,email);
 
         if (serverMemberRepository.existsByServerIdAndUserEmail(serverId, email)) {
@@ -143,6 +145,8 @@ public class ServerService {
         ServerResponse response = serverMapper.toResponse(server, channels);
         String role = permissionService.getRole(server.getId(), email);
         response.setMyRole(role);
+        response.setPremiumSeatsUsed("WORK".equals(server.getSpaceType()) ? (int)serverMemberRepository.countByServerId(server.getId()) : 0);
+        response.setPremiumInThisSpace("WORK".equals(server.getSpaceType()) && "TEST".equals(server.getPremiumPlan()) && permissionService.isMember(server.getId(), email));
         response.setMyPermissions(permissionService.effective(server.getId(),email));
         serverMemberRepository.findByServerIdAndUserEmail(server.getId(),email).ifPresent(m->response.setMyMutedUntil(m.getMutedUntil()));
         if(channels.stream().noneMatch(c->c.getId().equals(response.getWelcomeChannelId()))) response.setWelcomeChannelId(null);
