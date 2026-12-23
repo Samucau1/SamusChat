@@ -10,7 +10,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @EnabledIfEnvironmentVariable(named = "RUN_PG_MIGRATION_TESTS", matches = "true")
 class ProductionUpgradePostgresTests {
     @Test void upgradeFromDeployedSchemaPreservesAccountsRelationshipsMessagesAndImages() throws Exception {
-        String url = System.getenv().getOrDefault("PG_MIGRATION_TEST_URL", "jdbc:postgresql://127.0.0.1:15437/samus_audit");
+        String url = System.getenv().getOrDefault("PG_MIGRATION_TEST_URL", "jdbc:postgresql://127.0.0.1:15435/samus_audit");
         // Fixed disposable credentials: never consumes Render connection variables.
         String schema = "update_test_" + UUID.randomUUID().toString().replace("-", "");
         try (var db = DriverManager.getConnection(url, "audit", "audit_test_only"); var sql = db.createStatement()) {
