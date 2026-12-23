@@ -1,0 +1,9 @@
+{
+  "versionCode": 19,
+  "versionName": "1.6.2-beta",
+  "apkUrl": "https://github.com/Samucau1/SamusChat/releases/download/v1.6.2-beta/SamusChat-1.6.2-beta.apk",
+  "sha256": "59b21e657914ca38424d2e1e26ab8cf21ac3368340225b5bcaa795591aa7eded",
+  "sizeBytes": 59310836,
+  "minSdk": 26,
+  "notes": "Verificação automática de atualizações, download no aplicativo e instalação com confirmação do Android. Mantém os três espaços e os cinco novos temas."
+}

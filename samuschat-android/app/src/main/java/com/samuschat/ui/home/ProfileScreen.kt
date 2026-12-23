@@ -131,6 +131,7 @@ fun ProfileScreen(app: SamusChatApplication, email: String, onLogout: () -> Unit
         AppearanceImage(state.banner, "Capa do perfil", Modifier.fillMaxWidth().height(140.dp))
         Text("Seu perfil", style = MaterialTheme.typography.headlineLarge)
         Text("SamusChat ${com.samuschat.BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        com.samuschat.updates.UpdateSettings(app.updates)
         Text("Deixe o SamusChat com a sua cara.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         com.samuschat.ui.theme.ThemePicker()
         AnimationPreference { animated ->

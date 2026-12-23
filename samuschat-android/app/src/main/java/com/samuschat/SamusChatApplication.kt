@@ -20,6 +20,7 @@ class SamusChatApplication : Application(), coil.ImageLoaderFactory {
         )
     }
     val tokens by lazy { TokenManager(this) }
+    val updates by lazy { com.samuschat.updates.AppUpdater(this) }
     val api by lazy { RetrofitClient.create(tokens) }
     val auth by lazy { AuthRepository(api, tokens) }
     val servers by lazy { ServerRepository(api, tokens) }
