@@ -34,6 +34,11 @@ assert.equal((await fetch(base + '/.env')).status, 404);
 
 const stamp = crypto.randomUUID().slice(0, 8);
 const session = await api('/api/auth/register', { username: 'render_' + stamp, email: `render_${stamp}@example.test`, password: 'RenderSmokeOnly123!' });
+const version = await api('/api/version', undefined, session.token);
+assert.equal(version.version, '1.5.1');
+assert.equal(version.recoveryReactionMs, '1000');
+const iceStatus = await api('/api/calls/ice/status', undefined, session.token);
+assert.equal(typeof iceStatus.turnConfigured, 'boolean');
 const server = await api('/api/servers', { name: 'Render smoke ' + stamp }, session.token);
 const channel = server.channels[0].id;
 const socketUrl = new URL('/ws/websocket', base); socketUrl.protocol = 'ws:';
@@ -48,6 +53,7 @@ try {
   await waitFor(() => socket.readyState === WebSocket.OPEN);
   socket.send(`CONNECT\naccept-version:1.2\nAuthorization:Bearer ${session.token}\nheart-beat:0,0\n\n\0`);
   await waitFor(() => frames.some(frame => frame.startsWith('CONNECTED')));
+  assert.ok(frames.some(frame => frame.startsWith('CONNECTED') && /heart-beat:10000,10000/.test(frame)), 'Server must advertise STOMP heartbeats');
   socket.send(`SUBSCRIBE\nid:render-smoke\ndestination:/topic/channel/${channel}\n\n\0`);
   // Spring's simple broker has no subscription receipts; allow the inbound executor to subscribe.
   await new Promise(resolve => setTimeout(resolve, 500));

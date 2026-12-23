@@ -13,10 +13,19 @@ public class Server {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+    @Column(nullable=false) @org.hibernate.annotations.ColumnDefault("'COMMUNITY'")
+    private String spaceType = "COMMUNITY";
+    @Column(nullable=false) @org.hibernate.annotations.ColumnDefault("0")
+    private int premiumSeatLimit;
+    private String premiumPlan;
+    @Column(name = "invite_code", length = 3, unique = true)
+    private String inviteCode;
     private String iconUrl;
     private String bannerUrl;
     private String backgroundUrl;
     private String accentColor;
+    private Long welcomeChannelId;
+    @Column(nullable=false) @org.hibernate.annotations.ColumnDefault("false") private boolean antiSpam;
 
     @Column(nullable = false)
     private String name;

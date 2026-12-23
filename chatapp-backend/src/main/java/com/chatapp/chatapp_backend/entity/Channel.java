@@ -19,6 +19,11 @@ public class Channel {
     // Tipo do canal: TEXT ou VOICE
     @Column(nullable = false)
     private String type = "TEXT";
+    @Column(nullable=false) @org.hibernate.annotations.ColumnDefault("0") private int position;
+    @Column(nullable=false) @org.hibernate.annotations.ColumnDefault("false") private boolean archived;
+    @Column(nullable=false) @org.hibernate.annotations.ColumnDefault("false") private boolean privateChannel;
+    @Column(nullable=false, length=2000) @org.hibernate.annotations.ColumnDefault("''") private String allowedRoles = "";
+    @Column(nullable=false) @org.hibernate.annotations.ColumnDefault("0") private int slowModeSeconds;
 
     @Column(name = "created_at")
     private LocalDateTime createdAt = LocalDateTime.now();

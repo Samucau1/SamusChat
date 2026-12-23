@@ -13,9 +13,11 @@ public class MessageResponse {
     @Builder.Default
     private String type = "CHAT";
     private Long id;
+    private LocalDateTime editedAt;
     private String content;
     private String senderEmail;
     private String senderUsername;
+    private boolean senderBot;
     private String senderAvatarUrl;
     private Long channelId;
     private String attachmentUrl;

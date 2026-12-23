@@ -1,0 +1,315 @@
+{
+  "version": "1.5.1",
+  "baseCommit": "9c1dd79b77e07e72f39a047d5b7bc449b2b9171f",
+  "migrationChanges": false,
+  "files": [
+    {
+      "path": "chatapp-backend/pom.xml",
+      "sha256": "16950a9b896a6362328f459aed4f50d7fd90a2adb4c87f2033241233880d9d82"
+    },
+    {
+      "path": "chatapp-backend/src/main/java/com/chatapp/chatapp_backend/call/CallController.java",
+      "sha256": "ff1ede99b0c72812941d633c7005253a60216c2cc313b327dcad7d72936eaa75"
+    },
+    {
+      "path": "chatapp-backend/src/main/java/com/chatapp/chatapp_backend/call/IceConfiguration.java",
+      "sha256": "2c87c30992a823e7f3125ff914b3a850bfea8547ab4f19a0f43dfa04a997f561"
+    },
+    {
+      "path": "chatapp-backend/src/main/java/com/chatapp/chatapp_backend/call/VoiceRoomService.java",
+      "sha256": "a4281c46612edcb63fb8fc49f46ffbfdb4c1c0e39f810aaca164d5e99d3ad3b5"
+    },
+    {
+      "path": "chatapp-backend/src/main/java/com/chatapp/chatapp_backend/config/RateLimitConfig.java",
+      "sha256": "2bc43cc04279e9b80a4c9858892811a48b6d9816dda176ed97398ec72910d1cc"
+    },
+    {
+      "path": "chatapp-backend/src/main/java/com/chatapp/chatapp_backend/config/SecurityConfig.java",
+      "sha256": "da8690d8ebe133762789f975ae5aac719ad0fd494c88ef8c0507fbd6b4edd185"
+    },
+    {
+      "path": "chatapp-backend/src/main/java/com/chatapp/chatapp_backend/config/WebSocketConfig.java",
+      "sha256": "33cba197f119af427916ab1bf89b0cd9c1ed4055b5eecd6a812b9901f4b56fe5"
+    },
+    {
+      "path": "chatapp-backend/src/main/java/com/chatapp/chatapp_backend/controller/BuildVersionController.java",
+      "sha256": "b30814e98b40d36ed24d46426d115fee89fd3cc03ad92f84045fbad9ef6cdbf9"
+    },
+    {
+      "path": "chatapp-backend/src/main/java/com/chatapp/chatapp_backend/controller/DirectMessageController.java",
+      "sha256": "f6cfa9610a933303a8036d20bd75fb21c4ff1e67abbe693a2803e421a8abb19c"
+    },
+    {
+      "path": "chatapp-backend/src/main/java/com/chatapp/chatapp_backend/controller/MessageController.java",
+      "sha256": "c586b5c1f411fa47b4c0bb27f1302d7b8187cc5c10142d8c6dc79a21ebb8001a"
+    },
+    {
+      "path": "chatapp-backend/src/main/java/com/chatapp/chatapp_backend/repository/DirectMessageRepository.java",
+      "sha256": "968ee67f315ee0a307660c0f8e2444ff2a24ec9232853c08ea80ebd7e4d1a04e"
+    },
+    {
+      "path": "chatapp-backend/src/main/java/com/chatapp/chatapp_backend/repository/MessageRepository.java",
+      "sha256": "db07782356c9f372584563122bc4551af2d5e64544bd890a9b6b33cd8d337cb0"
+    },
+    {
+      "path": "chatapp-backend/src/main/java/com/chatapp/chatapp_backend/security/AuthenticatedTrafficFilter.java",
+      "sha256": "3b24e105949623b7e638603574d3bb5242ad839eadc22184987f4739dd6cb5bc"
+    },
+    {
+      "path": "chatapp-backend/src/main/java/com/chatapp/chatapp_backend/security/RateLimitFilter.java",
+      "sha256": "4f20a1aa113272e5d17c2d7aa1057e34555d7d6a6141d882df5a0fe7d7459489"
+    },
+    {
+      "path": "chatapp-backend/src/main/java/com/chatapp/chatapp_backend/service/MessageService.java",
+      "sha256": "dbe4fb30545124be2ad9eb52ff2293907586507ecc88d8fa0efba18d6ba3a5a7"
+    },
+    {
+      "path": "chatapp-backend/src/main/resources/application-render.properties",
+      "sha256": "62d3124141a1fd1c6da30639c6595abf7b12684ca791e6b08aadaabe121c9867"
+    },
+    {
+      "path": "chatapp-backend/src/main/resources/application.properties",
+      "sha256": "a8aff64153424c3289e277a2cd35bfef6dcd3f65b25c50e73e8b6e543817ea73"
+    },
+    {
+      "path": "chatapp-backend/src/test/java/com/chatapp/chatapp_backend/DirectMessageTests.java",
+      "sha256": "5c7b754d6012a71270e180b1bcc65115c96b6b73e0a71900c8c8dbedf273ed8e"
+    },
+    {
+      "path": "chatapp-backend/src/test/java/com/chatapp/chatapp_backend/call/IceConfigurationTest.java",
+      "sha256": "01c1c2db427436db18039593c7694df0fd4788c7b955fb33a3817c9aac863496"
+    },
+    {
+      "path": "chatapp-backend/src/test/java/com/chatapp/chatapp_backend/security/AuthenticatedTrafficFilterTest.java",
+      "sha256": "ba6a3ea5cf3ec8633b2d153ccf7517c8c878ea1bd2b8c0b376f7db4207ab15e2"
+    },
+    {
+      "path": "deploy/turn/.gitignore",
+      "sha256": "7f1449aa6b5c22585727e0d7ef4b16a112119fb0b8f472d7ab4d3a974369dc6d"
+    },
+    {
+      "path": "deploy/turn/backend.env.example",
+      "sha256": "a75c777ba96458237b8531c1cec721465a3a8ed084d1d8e307c3ca748d1de21c"
+    },
+    {
+      "path": "deploy/turn/compose.yml",
+      "sha256": "7a8895f834b50911de46a74af9ba6f56a0ab67ab6298c5252f5ae9c7802ccca4"
+    },
+    {
+      "path": "deploy/turn/turnserver.conf.example",
+      "sha256": "9eb54d77013eef9ecb6006840a789336ae42654ed592e4eb6c07e750c960729a"
+    },
+    {
+      "path": "samuschat-android/app/build.gradle.kts",
+      "sha256": "03c6d6119eec45c62cdb6b263ecb61c29b5362cb5e0f54d82018c5fcebfd2455"
+    },
+    {
+      "path": "samuschat-android/app/src/main/AndroidManifest.xml",
+      "sha256": "040a18339826db4bf0fe761b7a3a6a686fa9065a03655a93b410fdff59b7d987"
+    },
+    {
+      "path": "samuschat-android/app/src/main/java/com/samuschat/MainActivity.kt",
+      "sha256": "00be88e4dd6dc7dc2a1e6ab7b6e6a640dcb82255e0a0cf6dcecde455af74b8b0"
+    },
+    {
+      "path": "samuschat-android/app/src/main/java/com/samuschat/data/api/ApiService.kt",
+      "sha256": "d4ca88ce767976fac7d77d8d736738c816f735d305ccd0db2675b5c6b33a0422"
+    },
+    {
+      "path": "samuschat-android/app/src/main/java/com/samuschat/data/api/CallAwareUploadBody.kt",
+      "sha256": "ae7104929a67e43f6773d1ef22cd9bee4a4d5821a86fe1655fb8803825f2281c"
+    },
+    {
+      "path": "samuschat-android/app/src/main/java/com/samuschat/data/api/RetrofitClient.kt",
+      "sha256": "cc29683ea6d7718beb40039e37ef3365dcd019323f443211e925bc1056f6823d"
+    },
+    {
+      "path": "samuschat-android/app/src/main/java/com/samuschat/data/model/Models.kt",
+      "sha256": "4b7eafb47e3644108e0c69940c5127d9d9963c8c1a017bd79abd98e631c60ef3"
+    },
+    {
+      "path": "samuschat-android/app/src/main/java/com/samuschat/data/repository/Repositories.kt",
+      "sha256": "4cbb77bad0e2a0e6e1470da8f871cc2c10bf9a922b9520ded45345c5593a6b91"
+    },
+    {
+      "path": "samuschat-android/app/src/main/java/com/samuschat/ui/auth/LoginScreen.kt",
+      "sha256": "7dda576abc1047e93f403bfc106460176a30816e74fb07db9494fd007821e89d"
+    },
+    {
+      "path": "samuschat-android/app/src/main/java/com/samuschat/ui/call/CallControls.kt",
+      "sha256": "c1d18cd21ab330ae6c8e4a75e40d14d5e17d797875eb90003e3786a709ea0d85"
+    },
+    {
+      "path": "samuschat-android/app/src/main/java/com/samuschat/ui/call/CallMediaService.kt",
+      "sha256": "d3d20df8fa216d4d3ce15a15265c83721d9f349c8b978d0273f07f18c9bf705a"
+    },
+    {
+      "path": "samuschat-android/app/src/main/java/com/samuschat/ui/call/CallModels.kt",
+      "sha256": "fde62d6083c1da2425d1bd0d47f160239cf07ed9cca4597f897606ca583e80a8"
+    },
+    {
+      "path": "samuschat-android/app/src/main/java/com/samuschat/ui/call/CallPanel.kt",
+      "sha256": "49fe92923c6cd9e003cc5f4e8437fee38a3d317ef8ac0ca67bce6c10f5277b3a"
+    },
+    {
+      "path": "samuschat-android/app/src/main/java/com/samuschat/ui/call/CallRecovery.kt",
+      "sha256": "752c0378ac0aeb604531e70535c05f97f57e2f1628fc3946e27093d70cdbe0db"
+    },
+    {
+      "path": "samuschat-android/app/src/main/java/com/samuschat/ui/call/CallRoomScreen.kt",
+      "sha256": "3fd0a5d95418dcb5bab03b78144207ec1d42b93c7f9dcb16261cda8a5d4f37e5"
+    },
+    {
+      "path": "samuschat-android/app/src/main/java/com/samuschat/ui/call/CallViewModel.kt",
+      "sha256": "7688d67fb74a540a358015c9cbf89dddd7edd6639bb41c1dc748277c064dd5db"
+    },
+    {
+      "path": "samuschat-android/app/src/main/java/com/samuschat/ui/call/MediaTelemetry.kt",
+      "sha256": "1a3dfdf275ca829cd65b39d631028e102dfbe8d56e5f59d1d9c02c860208e24b"
+    },
+    {
+      "path": "samuschat-android/app/src/main/java/com/samuschat/ui/call/RoomRtc.kt",
+      "sha256": "2fa2343da049322f5c96d4fd37f22d357f2af4717fc35ef52cf037400650ed5c"
+    },
+    {
+      "path": "samuschat-android/app/src/main/java/com/samuschat/ui/call/RtcCall.kt",
+      "sha256": "2111fd23f3d39c3f6b86e0fd69af10ca5e497c36aa48fad7dae824e66a675aeb"
+    },
+    {
+      "path": "samuschat-android/app/src/main/java/com/samuschat/ui/chat/ChatScreen.kt",
+      "sha256": "93af7b2e587884ae122a78a450f5689a8d36e409c47f6a785e7764368cc4eb86"
+    },
+    {
+      "path": "samuschat-android/app/src/main/java/com/samuschat/ui/chat/ChatViewModel.kt",
+      "sha256": "482e0d65dbf73bb80a70c2461ce48a8f359e3c4f814efd415f3e7d73a7e826c5"
+    },
+    {
+      "path": "samuschat-android/app/src/main/java/com/samuschat/ui/chat/WebSocketManager.kt",
+      "sha256": "fbd1724caae34ce913a43ee7357eff0483b8307aeea1a68b63a688c40139c4ed"
+    },
+    {
+      "path": "samuschat-android/app/src/main/java/com/samuschat/ui/components/MessageBubble.kt",
+      "sha256": "546ee1e4a3ccea2675191a210e09d70ad0e6c59511502b2bed890585e5942633"
+    },
+    {
+      "path": "samuschat-android/app/src/main/java/com/samuschat/ui/components/MessageEditDialog.kt",
+      "sha256": "024572c6125e19b1c041192dfe85d683f7206a03e81c790286ee30e4b78d8481"
+    },
+    {
+      "path": "samuschat-android/app/src/main/java/com/samuschat/ui/components/PublicProfileSheet.kt",
+      "sha256": "f6e376e3d3d521a2823ac5228b508a44dd256d75d5f6b06734eb8ecac06542d0"
+    },
+    {
+      "path": "samuschat-android/app/src/main/java/com/samuschat/ui/components/VoiceAvatar.kt",
+      "sha256": "034bdeaf26647c5d6dec30bcc74d3d50b18f2e8da9eac62dfcf3dda38b3e6768"
+    },
+    {
+      "path": "samuschat-android/app/src/main/java/com/samuschat/ui/home/DirectConversation.kt",
+      "sha256": "73afb55b3c50b6932a43d280761ca5131d24e7de20827832404771acd7475730"
+    },
+    {
+      "path": "samuschat-android/app/src/main/java/com/samuschat/ui/home/DirectInbox.kt",
+      "sha256": "baa841f65d9385760fb957baf174928988365d5148cfef574105bebe8acc0298"
+    },
+    {
+      "path": "samuschat-android/app/src/main/java/com/samuschat/ui/home/DirectMessageRules.kt",
+      "sha256": "0adfe6ad92764cbdc29b97844733b9fb39554e1fd8edc871403aa7829f77eb29"
+    },
+    {
+      "path": "samuschat-android/app/src/main/java/com/samuschat/ui/home/DirectMessageSocket.kt",
+      "sha256": "06faf2b607f738d57b7d3f24456c49a9c6a8f899632ef993ca9fa15ac6e854f8"
+    },
+    {
+      "path": "samuschat-android/app/src/main/java/com/samuschat/ui/home/HomeScreen.kt",
+      "sha256": "d13584612f9aef9bcf8c021ebf3dc6b651387648422b93e14474b506d9726893"
+    },
+    {
+      "path": "samuschat-android/app/src/main/java/com/samuschat/ui/home/ProfileScreen.kt",
+      "sha256": "c3d45640ec343d9b41eb1b6295d75f3496882c93365f738c2907eb4be0e9997b"
+    },
+    {
+      "path": "samuschat-android/app/src/main/java/com/samuschat/ui/server/ServerListScreen.kt",
+      "sha256": "238a4bb418838a3d241178afa3b5e3f2d482d0aa0c45ef09c09e3c494fbef228"
+    },
+    {
+      "path": "samuschat-android/app/src/main/java/com/samuschat/ui/server/VoicePresence.kt",
+      "sha256": "ebb66fdb46845db227266141e4119f4907c4f5efa7ea9a349d01caf5b336c39c"
+    },
+    {
+      "path": "samuschat-android/app/src/main/java/com/samuschat/ui/theme/AppTheme.kt",
+      "sha256": "905fd47cd5b9ca90632fb6ef2ac3f78178fa6df845199bd92f5dba2f80f3150e"
+    },
+    {
+      "path": "samuschat-android/app/src/main/java/com/samuschat/ui/theme/Theme.kt",
+      "sha256": "ff4833052135745a5f6fbbb1e82b6bbbcad5f345c9930b0558a5ce5cf054ae76"
+    },
+    {
+      "path": "samuschat-android/app/src/main/java/com/samuschat/ui/theme/ThemePicker.kt",
+      "sha256": "38d8e547bb6b55827984e140b8e8f83145c5c0c725ba31b7b61ee56fc7cb477c"
+    },
+    {
+      "path": "samuschat-android/app/src/main/java/com/samuschat/util/ConnectionRecovery.kt",
+      "sha256": "21f988ef7e245b2d7a3d86a905c2b7974af98a4db262f3cb4d5cbfb99b8860be"
+    },
+    {
+      "path": "samuschat-android/app/src/main/java/com/samuschat/util/NetworkMonitor.kt",
+      "sha256": "2bab3adae1e7aceeab061223abb84ad1b54f0a424070811eca7fdb796dcac28e"
+    },
+    {
+      "path": "samuschat-android/app/src/test/java/com/samuschat/Beta150ContractsTest.kt",
+      "sha256": "3c74c9ca9ee1e9eb0958fc380e53ae3c3d65c288b33f66d4e11424fe8b941f02"
+    },
+    {
+      "path": "samuschat-android/app/src/test/java/com/samuschat/CallRecoveryTest.kt",
+      "sha256": "c2e568818c06395fe5f99c73fa4950ffe7b4b1122344c87603beadca478bf473"
+    },
+    {
+      "path": "samuschat-android/app/src/test/java/com/samuschat/ConnectionRecoveryTest.kt",
+      "sha256": "b96dbd7e4e65208eaee6cf7026765bb9a12dd9dae710d262ef4192b4d5d8d2ab"
+    },
+    {
+      "path": "samuschat-desktop/package-lock.json",
+      "sha256": "c331935108114a6ee91ee2bdda227675863479a17841bd80eab2e8caa2cc0ad1"
+    },
+    {
+      "path": "samuschat-desktop/package.json",
+      "sha256": "553b94e569e0c14232428c623b8b7356cbaed30c569e605a2d82bfbdb55f4dad"
+    },
+    {
+      "path": "samuschat-desktop/playwright.config.ts",
+      "sha256": "e7a3dbeadabd33da927c500ac45c4f218f637bf1eb8ae72ac8183cdf8ed5752b"
+    },
+    {
+      "path": "samuschat-desktop/src/controllers/useCallController.ts",
+      "sha256": "4de211b04f9cc821ce1073fb8d8b9ec1a2688b9ba569d69987711e4bedb7bb3a"
+    },
+    {
+      "path": "samuschat-desktop/src/controllers/useChatController.ts",
+      "sha256": "7a7fe5ee3f425e7ccd4551833ad67179f6eb225ae41d3ba3af8bc9c499d46041"
+    },
+    {
+      "path": "samuschat-desktop/src/controllers/useVoiceRoomController.ts",
+      "sha256": "f617dca86cb24f4e7dcdfe94c9b4d4c29f360e20bbdc0261802ec71d4a6b3615"
+    },
+    {
+      "path": "samuschat-desktop/src/models/apiRepository.ts",
+      "sha256": "5c4e5e8e4f8f55992bfa45a667fd37da386290b6c1ed7a018390c77fab6ece0b"
+    },
+    {
+      "path": "samuschat-desktop/src/models/recovery.ts",
+      "sha256": "46897bf3cf61b38f3b39a64cf76bc3847ce83ba5fc27027b5dd9919b397d1922"
+    },
+    {
+      "path": "samuschat-desktop/tests/stability-151.spec.ts",
+      "sha256": "fb61a898765ca172516a1060bb0799be196d8e3938da90b62fdb99a610c977bc"
+    },
+    {
+      "path": "samuschat-desktop/tests/turn-transports.spec.ts",
+      "sha256": "d1ef72401db92fd41879e34f308580c03004dae3eaee1b6703b5a60a812a413c"
+    },
+    {
+      "path": "scripts/smoke-render.mjs",
+      "sha256": "ccefc37631ecbe094fb9912b765a5e7520ae1f8b0ccca42b5eab3f430940457f"
+    }
+  ]
+}

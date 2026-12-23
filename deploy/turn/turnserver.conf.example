@@ -1,0 +1,39 @@
+# Copy to private/turnserver.conf; replace every REPLACE_* before starting.
+listening-port=3478
+tls-listening-port=443
+min-port=49160
+max-port=49259
+fingerprint
+use-auth-secret
+static-auth-secret=REPLACE_WITH_RANDOM_SHARED_SECRET
+realm=REPLACE_WITH_TURN_HOSTNAME
+server-name=REPLACE_WITH_TURN_HOSTNAME
+# Required if the Linux host is behind a 1:1 NAT; never advertise its private address.
+# external-ip=REPLACE_PUBLIC_IP/REPLACE_PRIVATE_IP
+cert=/etc/coturn/tls/fullchain.pem
+pkey=/etc/coturn/tls/privkey.pem
+no-tlsv1
+no-tlsv1_1
+no-cli
+no-multicast-peers
+no-tcp-relay
+no-dtls
+user-quota=12
+total-quota=120
+max-bps=1048576
+stale-nonce=600
+no-software-attribute
+log-file=stdout
+simple-log
+pidfile=/tmp/coturn.pid
+denied-peer-ip=0.0.0.0-0.255.255.255
+denied-peer-ip=10.0.0.0-10.255.255.255
+denied-peer-ip=100.64.0.0-100.127.255.255
+denied-peer-ip=127.0.0.0-127.255.255.255
+denied-peer-ip=169.254.0.0-169.254.255.255
+denied-peer-ip=172.16.0.0-172.31.255.255
+denied-peer-ip=192.168.0.0-192.168.255.255
+denied-peer-ip=224.0.0.0-255.255.255.255
+denied-peer-ip=::1
+denied-peer-ip=fc00::-fdff:ffff:ffff:ffff:ffff:ffff:ffff:ffff
+denied-peer-ip=fe80::-febf:ffff:ffff:ffff:ffff:ffff:ffff:ffff

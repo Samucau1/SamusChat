@@ -8,6 +8,17 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ConnectionRecoveryTest {
+    @Test fun networkChangeRecoversWithoutWaitingForSocketClose() = runTest {
+        val changes = kotlinx.coroutines.flow.MutableSharedFlow<Unit>()
+        var attempts = 0; var disconnects = 0
+        val job = launch { maintainConnection({ opened, _ -> attempts++; opened() }, { disconnects++ },
+            RecoveryBackoff(base=500,cap=1000,random={0.0}),changes) }
+        runCurrent(); assertEquals(1,attempts)
+        changes.emit(Unit); runCurrent(); assertEquals(1,disconnects)
+        advanceTimeBy(250); runCurrent(); assertEquals(2,attempts)
+        job.cancelAndJoin(); val ended=attempts
+        advanceTimeBy(5000); runCurrent(); assertEquals(ended,attempts)
+    }
     @Test fun delayGrowsWithJitterCapsAndResets() {
         val backoff = RecoveryBackoff(random = { 0.0 })
         assertEquals(listOf(1500L,3000L,6000L,12000L,15000L,15000L), List(6) { backoff.next() })

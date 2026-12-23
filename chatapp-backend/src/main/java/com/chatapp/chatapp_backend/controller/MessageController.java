@@ -39,9 +39,17 @@ public class MessageController {
             Authentication auth,
             @PathVariable Long channelId,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "50") int size) {
-        List<MessageResponse> messages = messageService.getMessages(auth.getName(), channelId, page, size);
+            @RequestParam(defaultValue = "50") int size,
+            @RequestParam(required = false) Long afterId) {
+        List<MessageResponse> messages = afterId == null ? messageService.getMessages(auth.getName(), channelId, page, size)
+            : messageService.messagesAfter(auth.getName(), channelId, afterId, size);
         return ResponseEntity.ok(ApiResponse.success(messages));
+    }
+
+    @org.springframework.web.bind.annotation.PutMapping("/{messageId}")
+    public ApiResponse<MessageResponse> edit(Authentication auth, @PathVariable Long channelId,
+            @PathVariable Long messageId, @RequestBody MessageRequest request) {
+        return ApiResponse.success(messageService.edit(auth.getName(), channelId, messageId, request.getContent()));
     }
 
     @DeleteMapping("/{messageId}")

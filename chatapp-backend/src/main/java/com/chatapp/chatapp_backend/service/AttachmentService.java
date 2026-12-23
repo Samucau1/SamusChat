@@ -24,7 +24,7 @@ public class AttachmentService {
     @Transactional
     public MessageResponse upload(String email, Long channelId, MultipartFile file, String content) throws IOException {
         var channel = channels.findById(channelId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-        permissions.requireMember(channel.getServer().getId(), email);
+        permissions.write(channelId,email,false);
         users.lockedByEmail(email).orElseThrow(() -> new SecurityException("Conta invalida"));
         if (repository.countBySenderEmailAndAttachmentUrlIsNotNull(email) >= 500 || repository.attachmentBytes(email) + file.getSize() > 250L * 1024 * 1024) throw new IllegalArgumentException("Limite de anexos da conta atingido");
         String url = storage.saveFile(file);
@@ -33,18 +33,18 @@ public class AttachmentService {
         });
         var response = messages.sendMessageWithAttachment(email, channelId, content, url, file.getContentType().startsWith("image/") ? "IMAGE" : "FILE");
         var saved = repository.findById(response.getId()).orElseThrow();
-        saved.setAttachmentSize(Files.size(storage.file(saved.getAttachmentName())));
+        saved.setAttachmentSize(storage.size(saved.getAttachmentName()));
         return response;
     }
     private Message permitted(String email, String filename) {
         storage.file(filename);
         var message = repository.findFirstByAttachmentName(filename).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
-        permissions.requireMember(message.getChannel().getServer().getId(), email); return message;
+        permissions.read(message.getChannel().getId(),email); return message;
     }
     @Transactional(readOnly = true)
-    public Path download(String email, String filename) {
-        permitted(email, filename); Path file = storage.file(filename);
-        if (!Files.isRegularFile(file)) throw new ResponseStatusException(HttpStatus.NOT_FOUND); return file;
+    public byte[] download(String email, String filename) throws IOException {
+        permitted(email, filename);
+        return storage.load(filename);
     }
     @Transactional
     public void delete(String email, String url) {

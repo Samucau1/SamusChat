@@ -1,3 +1,4 @@
+import { screenCaptureSupport } from './mediaCapabilities';
 export const screenHeights = [750, 900, 1080, 1440, 2160] as const;
 export const screenFrameRates = [30, 60] as const;
 export interface ScreenProfile { width: number; height: number; minHeight: number; frameRate: number; maxBitrate: number }
@@ -17,7 +18,8 @@ export function lowerScreenProfile(profile: ScreenProfile): ScreenProfile | null
 export function screenCaptureOptions(profile: ScreenProfile = desktopScreenProfile): DisplayMediaStreamOptions {
   // getDisplayMedia disallows mandatory min/exact constraints in the picker.
   return { video: { width: { ideal: profile.width }, height: { ideal: profile.height }, frameRate: { ideal: profile.frameRate } },
-    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, suppressLocalAudioPlayback: false },
+    // Exclude this document's voices and received streams, keeping other system audio.
+    audio: { restrictOwnAudio: true, echoCancellation: false, noiseSuppression: false, autoGainControl: false, suppressLocalAudioPlayback: false },
     systemAudio: 'include', windowAudio: 'system', selfBrowserSurface: 'include' } as DisplayMediaStreamOptions;
 }
 
@@ -34,7 +36,7 @@ export async function constrainScreen(track: MediaStreamTrack, profile: ScreenPr
 export async function constrainSender(sender: RTCRtpSender, profile: ScreenProfile = desktopScreenProfile) {
   // Some native encoders reject the newer W3C preference. Retry only this
   // optional hint, keeping capture constraints and encoding limits intact.
-  for (const preference of ['maintain-framerate-and-resolution', 'maintain-resolution', undefined] as const) {
+  for (const preference of ['maintain-framerate', 'balanced', undefined] as const) {
     const parameters = sender.getParameters();
     if (!parameters.encodings?.length) return;
     for (const encoding of parameters.encodings) {
@@ -46,9 +48,6 @@ export async function constrainSender(sender: RTCRtpSender, profile: ScreenProfi
     else delete parameters.degradationPreference;
     try {
       await sender.setParameters(parameters);
-      // A browser with no degradation preference can still honor the content
-      // hint. Avoid its motion default shrinking a screen below the chosen size.
-      if (!preference && sender.track) sender.track.contentHint = 'detail';
       return;
     }
     catch (problem) {
@@ -58,19 +57,50 @@ export async function constrainSender(sender: RTCRtpSender, profile: ScreenProfi
   }
 }
 
-export function captureScreen(profile: ScreenProfile): Promise<MediaStream> {
-  if (!window.isSecureContext || !navigator.mediaDevices?.getDisplayMedia) {
-    throw new Error('Compartilhar tela exige navegador compatível em HTTPS ou localhost. Abra o PC em http://127.0.0.1:5173.');
+const screenAudioWarnings = new WeakMap<MediaStream, string>();
+export function screenAudioWarning(stream: MediaStream): string | undefined {
+  return screenAudioWarnings.get(stream);
+}
+
+async function excludeOwnScreenAudio(stream: MediaStream): Promise<void> {
+  const tracks = stream.getAudioTracks();
+  if (!tracks.length) return;
+  const supported = navigator.mediaDevices.getSupportedConstraints() as MediaTrackSupportedConstraints & { restrictOwnAudio?: boolean };
+  let excluded = true;
+  for (const track of tracks) {
+    const restricted = () => (track.getSettings() as MediaTrackSettings & { restrictOwnAudio?: boolean }).restrictOwnAudio === true;
+    try {
+      if (!restricted() && supported.restrictOwnAudio) {
+        // Mandatory constraints are only allowed after the source picker.
+        await track.applyConstraints({ restrictOwnAudio: { exact: true } } as MediaTrackConstraints);
+      }
+      if (restricted()) continue;
+    } catch { /* Never send system audio with unconfirmed own-audio exclusion. */ }
+    excluded = false;
   }
+  if (!excluded) {
+    // Treat captured audio as one source: never send a partially protected mix.
+    for (const track of tracks) { track.stop(); stream.removeTrack(track); }
+    screenAudioWarnings.set(stream, 'Áudio do sistema desativado: o navegador não confirmou a exclusão do som do SamusChat. A tela continua sendo transmitida e a conversa continua pelo microfone.');
+  }
+}
+
+export function captureScreen(profile: ScreenProfile): Promise<MediaStream> {
+  const support = screenCaptureSupport();
+  if (!support.supported) throw new Error(support.message);
   // Invoke the picker directly within the click gesture, before any await.
-  return navigator.mediaDevices.getDisplayMedia(screenCaptureOptions(profile));
+  return navigator.mediaDevices.getDisplayMedia(screenCaptureOptions(profile)).then(async stream => {
+    try { await excludeOwnScreenAudio(stream); }
+    catch (error) { stream.getTracks().forEach(track => track.stop()); throw error; }
+    return stream;
+  });
 }
 
 export function screenShareError(problem: unknown): unknown {
   if (!(problem instanceof DOMException)) return problem;
-  if (problem.name === 'NotSupportedError') return new Error('O navegador ou o Windows não aceitou esta captura. Tente outra tela ou janela, selecione 750p/30 fps na engrenagem e use Chrome ou Edge atualizado.');
+  if (problem.name === 'NotSupportedError') return new Error('Este navegador não aceitou a captura. Tente outra fonte em um navegador com suporte a compartilhamento de tela. Você ainda pode assistir às transmissões recebidas.');
   if (problem.name === 'OverconstrainedError') return new Error('A fonte não permite a qualidade escolhida. Selecione outra tela ou escolha 750p/30 fps na engrenagem.');
-  if (problem.name === 'NotReadableError') return new Error('O Windows não conseguiu capturar esta fonte. Verifique as permissões e tente outra tela ou janela.');
+  if (problem.name === 'NotReadableError') return new Error('Não foi possível capturar esta fonte. Verifique as permissões do dispositivo e tente outra tela ou janela.');
   if (problem.name === 'InvalidStateError') return new Error('Mantenha esta janela ativa e clique novamente em Compartilhar tela.');
   return problem;
 }

@@ -1,0 +1,17 @@
+ALTER TABLE servers ADD COLUMN welcome_channel_id BIGINT;
+ALTER TABLE servers ADD COLUMN anti_spam BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE channels ADD COLUMN position INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE channels ADD COLUMN archived BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE channels ADD COLUMN private_channel BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE channels ADD COLUMN allowed_roles VARCHAR(2000) NOT NULL DEFAULT '';
+ALTER TABLE channels ADD COLUMN slow_mode_seconds INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE server_roles (id VARCHAR(36) PRIMARY KEY, server_id BIGINT NOT NULL REFERENCES servers(id), name VARCHAR(64) NOT NULL, color VARCHAR(7) NOT NULL, position INTEGER NOT NULL, permissions VARCHAR(512) NOT NULL);
+CREATE INDEX server_roles_server ON server_roles(server_id);
+ALTER TABLE server_members ADD COLUMN custom_role_id VARCHAR(36) REFERENCES server_roles(id);
+ALTER TABLE server_members ADD COLUMN muted_until TIMESTAMP WITH TIME ZONE;
+ALTER TABLE server_members ADD COLUMN message_window_at TIMESTAMP WITH TIME ZONE;
+ALTER TABLE server_members ADD COLUMN message_window_count INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE server_bans (id BIGSERIAL PRIMARY KEY, server_id BIGINT NOT NULL REFERENCES servers(id), user_email VARCHAR(255) NOT NULL, reason VARCHAR(500) NOT NULL, actor_email VARCHAR(255) NOT NULL, created_at TIMESTAMP WITH TIME ZONE NOT NULL, UNIQUE(server_id,user_email));
+CREATE TABLE server_audit (id BIGSERIAL PRIMARY KEY, server_id BIGINT NOT NULL REFERENCES servers(id), actor_email VARCHAR(255) NOT NULL, action VARCHAR(40) NOT NULL, target VARCHAR(255), detail VARCHAR(1000) NOT NULL, created_at TIMESTAMP WITH TIME ZONE NOT NULL);
+CREATE INDEX server_audit_server ON server_audit(server_id,id);
+CREATE INDEX messages_channel_sender_id ON messages(channel_id,sender_email,id);

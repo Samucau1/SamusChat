@@ -24,6 +24,13 @@ public class RedisMessageSubscriber implements MessageListener {
     @Override
     public void onMessage(Message message, byte[] pattern) {
         try {
+            if (VoicePresenceBroadcaster.REDIS_CHANNEL.equals(new String(message.getChannel(), StandardCharsets.UTF_8))) {
+                String id=new String(message.getBody(),StandardCharsets.UTF_8);
+                if(!id.matches("[1-9][0-9]{0,18}")) return;
+                Long serverId=Long.valueOf(id);
+                messaging.convertAndSend(VoicePresenceBroadcaster.destination(serverId),java.util.Map.of("serverId",serverId));
+                return;
+            }
             if (DirectMessageBroadcaster.REDIS_CHANNEL.equals(new String(message.getChannel(), StandardCharsets.UTF_8))) {
                 var direct = objectMapper.readValue(message.getBody(), com.chatapp.chatapp_backend.entity.DirectMessage.class);
                 if (direct.getId() == null || direct.getSenderEmail() == null || direct.getRecipientEmail() == null) return;

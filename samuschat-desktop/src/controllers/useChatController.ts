@@ -15,6 +15,7 @@ export function useChatController(api: ApiRepository, user: User, setUser: (user
   const [serverId, setServerId] = useState<number | null>(null);
   const [conversation, setConversation] = useState<Conversation | null>(null);
   const [messages, setMessages] = useState<ApiMessage[]>([]);
+  const messagesCursor = useRef(0); messagesCursor.current = messages.reduce((max, item) => Math.max(max, item.id), 0);
   const [draft, setDraft] = useState('');
   const [query, setQuery] = useState('');
   const [profileOpen, setProfileOpen] = useState(false);
@@ -36,7 +37,7 @@ export function useChatController(api: ApiRepository, user: User, setUser: (user
   async function directory() { const lists = await Promise.all([api.contacts(), api.directContacts()]); return [...new Map(lists.flat().map(item => [item.email, item])).values()]; }
   async function refresh() {
     const [nextServers, nextContacts] = await Promise.all([api.servers(), directory()]);
-    setServers(nextServers); setContacts(nextContacts);
+    setServers(nextServers); setContacts(nextContacts); return nextServers;
   }
   useEffect(() => { let alive = true; Promise.all([api.servers(), directory()]).then(([s, c]) => { if (alive) { setServers(s); setContacts(c); setDirectoriesLoaded(true); } }).catch(problem => { if (alive) errorRef.current(problem); }); return () => { alive = false; }; }, [api]);
   useEffect(() => {
@@ -47,6 +48,8 @@ export function useChatController(api: ApiRepository, user: User, setUser: (user
     window.addEventListener('focus', refreshContacts);
     return () => { alive = false; recovery.stop(); window.removeEventListener('focus', refreshContacts); };
   }, [api]);
+  useEffect(()=>{let alive=true; const timer=setInterval(()=>{if(document.hidden)return;void api.servers().then(value=>{if(alive)setServers(value);}).catch(()=>{});},20000);return()=>{alive=false;clearInterval(timer);};},[api]);
+  useEffect(()=>{if(!directoriesLoaded||serverId===null)return;const server=servers.find(s=>s.id===serverId);if(!server){setServerId(null);switchConversation(null);}else if(selected.current?.channelId!==undefined&&!server.channels.some(c=>c.id===selected.current?.channelId)){switchConversation(null);setMessages([]);}else{const channel=server.channels.find(c=>c.id===selected.current?.channelId);if(channel&&selected.current&&channel.name!==selected.current.name){const updated={...selected.current,name:channel.name};selected.current=updated;setConversation(updated);}}},[servers,serverId,directoriesLoaded]);
   function updateDraft(text: string) {
     if (selected.current) drafts.current.set(selected.current.id, { text, file });
     setDraft(text);
@@ -63,7 +66,7 @@ export function useChatController(api: ApiRepository, user: User, setUser: (user
   }
   function selectArea(id: number | null) {
     setServerId(id); setQuery(''); setMembers([]);
-    const channel = servers.find(item => item.id === id)?.channels.find(item => item.type === 'TEXT');
+    const area=servers.find(item=>item.id===id); const channel=area?.channels.find(item=>item.id===area.welcomeChannelId&&!item.archived)??area?.channels.find(item=>item.type==='TEXT'&&!item.archived);
     switchConversation(channel ? { id: `channel:${channel.id}`, name: channel.name, description: 'Conversa do servidor', channelId: channel.id, serverId: id! } : null);
   }
   function openNotification(target: NotificationDestination) {
@@ -127,12 +130,23 @@ export function useChatController(api: ApiRepository, user: User, setUser: (user
     directInbox.dismissNotice();
   }
   useEffect(() => {
-    setMessages([]); setPage(0); setHasOlder(false);
+    messagesCursor.current = 0; setMessages([]); setPage(0); setHasOlder(false);
     if (!conversation) { setLoading(false); setConnection('Disponível'); return; }
     const current = conversation; const abort = new AbortController();
     let alive = true; let connected = false; let initial = true;
     const sync = async (initial = false) => {
-      try { const items = await api.history(current, 0, abort.signal); if (alive) { setMessages(previous => mergeApiMessages(previous, items)); if (initial) setHasOlder(items.length === 50); } }
+      try {
+        let cursor = messagesCursor.current;
+        if (cursor > 0) while (alive) {
+          const missed = await api.history(current, 0, abort.signal, cursor);
+          if (!alive) return;
+          setMessages(previous => mergeApiMessages(previous, missed));
+          const next = Math.max(cursor, ...missed.map(item => item.id));
+          if (next <= cursor || missed.length < 50) break;
+          cursor = next;
+        }
+        const items = await api.history(current, 0, abort.signal); if (alive) { setMessages(previous => mergeApiMessages(previous, items)); if (initial) setHasOlder(items.length === 50); }
+      }
       catch (problem) { if (alive) { setConnection('Sem conexão'); errorRef.current(problem); } }
       finally { if (alive && initial) setLoading(false); }
     };
@@ -187,20 +201,34 @@ export function useChatController(api: ApiRepository, user: User, setUser: (user
   }
   function chooseFile(value: File | null) { if (value && value.size > 10 * 1024 * 1024) { errorRef.current(new Error('O arquivo deve ter no máximo 10 MB.')); return; } if (selected.current) drafts.current.set(selected.current.id, { text: draft, file: value }); setFile(value); }
   async function run(operation: () => Promise<void>, rethrow = false) { if (working.current) return false; working.current = true; setBusy(true); clearError(); try { await operation(); return true; } catch (problem) { errorRef.current(problem); if (rethrow) throw problem; return false; } finally { working.current = false; setBusy(false); } }
-  async function saveProfile(name: string) { await run(async () => { setUser(await api.saveProfile(name.trim())); setProfileOpen(false); }); }
+  async function saveProfile(name: string) { return run(async () => { setUser(await api.saveProfile(name.trim())); setProfileOpen(false); }); }
   async function saveAppearance(bio: string, color: string) { return run(async () => { setUser(await api.saveAppearance(bio.trim(), color)); }); }
   async function profileMedia(slot: 'avatar' | 'banner' | 'background', file: File | null) { return run(async () => { setUser(await api.profileMedia(slot, file)); }, true); }
   async function saveServerAppearance(color: string) { if (serverId === null) return false; const id = serverId; return run(async () => { const result = await api.saveServerAppearance(id, color); setServers(previous => previous.map(item => item.id === id ? result : item)); }); }
   async function serverMedia(slot: 'icon' | 'banner' | 'background', file: File | null) { if (serverId === null) return false; const id = serverId; return run(async () => { const result = await api.serverMedia(id, slot, file); setServers(previous => previous.map(item => item.id === id ? result : item)); }, true); }
-  async function createServer(name: string, description: string) { return await run(async () => { const result = await api.createServer(name.trim(), description.trim()); await refresh(); setServerId(result.id); const channel = result.channels.find(item => item.type === 'TEXT'); switchConversation(channel ? { id: `channel:${channel.id}`, name: channel.name, description: 'Conversa do servidor', channelId: channel.id, serverId: result.id } : null); }); }
-  async function joinServer(id: number) { return await run(async () => { await api.joinServer(id); await refresh(); setServerId(id); switchConversation(null); }); }
+  async function createServer(name: string, description: string, work = false) { return await run(async () => { const result = await (work ? api.createTestTeam(name.trim(), description.trim()) : api.createServer(name.trim(), description.trim())); await refresh(); setServerId(result.id); const channel = result.channels.find(item => item.type === 'TEXT'); switchConversation(channel ? { id: `channel:${channel.id}`, name: channel.name, description: 'Conversa do servidor', channelId: channel.id, serverId: result.id } : null); }); }
+  async function joinServer(code: string) { return await run(async () => { await api.joinServer(code.trim()); const next = await refresh(); const joined = next.find(item => !servers.some(previous => previous.id === item.id)); setServerId(joined?.id ?? null); switchConversation(null); }); }
+  async function acceptInvite(token: string) { return run(async () => {
+    const invite = await api.acceptServerInvite(token); const next = await refresh();
+    setServerId(invite.serverId); setQuery('');
+    const joined=next.find(s=>s.id===invite.serverId); const channel=joined?.channels.find(c=>c.id===joined.welcomeChannelId&&!c.archived)??joined?.channels.find(c=>c.type==='TEXT'&&!c.archived);
+    switchConversation(channel ? { id: `channel:${channel.id}`, name: channel.name, description: 'Conversa do servidor', channelId: channel.id, serverId: invite.serverId } : null);
+  }); }
   async function createChannel(name: string, type: 'TEXT' | 'VOICE' = 'TEXT') { if (serverId === null) return false; const id = serverId; return await run(async () => { const channel = await api.createChannel(id, name.trim(), type); await refresh(); if (type === 'TEXT') selectConversation({ id: `channel:${channel.id}`, name: channel.name, description: 'Conversa do servidor', channelId: channel.id, serverId: id }); }); }
   async function loadMembers() { if (serverId === null) return; const id = serverId; return run(async () => { setMembers(await api.members(id)); }); }
   async function updateRole(email: string, role: MemberRole) { if (serverId === null) return; const id = serverId; return run(async () => { const result = await api.updateRole(id, email, role); setMembers(previous => previous.map(item => item.userEmail === email ? result : item)); }); }
-  async function removeMember(email: string) { if (serverId === null) return false; const id = serverId; return run(async () => { await api.removeMember(id, email); if (email === user.email) { await refresh(); selectArea(null); } else setMembers(previous => previous.filter(item => item.userEmail !== email)); }); }
+  async function removeMember(email: string) { if (serverId === null) return false; const id = serverId; return run(async () => { await api.removeMember(id, email); if (email === user.email || email === user.publicId) { await refresh(); selectArea(null); } else setMembers(previous => previous.filter(item => item.userEmail !== email)); }); }
+  async function editMessage(id: number, content: string) {
+    const current = conversation;
+    if (!current) return false;
+    return run(async () => {
+      const edited = await api.editMessage(current, id, content);
+      if (selected.current?.id === current.id) setMessages(previous => mergeApiMessages(previous, [edited]));
+    });
+  }
   async function deleteMessage(id: number) { const current = conversation; if (current?.channelId === undefined) return false; return run(async () => { await api.deleteMessage(current.channelId!, id); if (selected.current?.id === current.id) setMessages(previous => previous.filter(item => item.id !== id)); }); }
   function hasDraft(id: string) { const saved = drafts.current.get(id); return Boolean(saved && (saved.text || saved.file)); }
   async function loadAttachment(url: string) { try { return await api.attachment(url); } catch (problem) { errorRef.current(problem); return null; } }
-  return { api, startDirect, ...directInbox, pushNotice, openNotification, openNotice, dismissPushNotice: () => setPushNotice(null), contacts, loadAttachment, user, saveAppearance, profileMedia, saveServerAppearance, serverMedia, members, loadMembers, updateRole, removeMember, deleteMessage, hasDraft, servers, serverId, conversations, conversation, messages, draft, setDraft: updateDraft, query, setQuery, profile: { name: user.username, status: user.publicId ?? user.email }, profileOpen, setProfileOpen, selectArea, selectConversation, sendMessage, saveProfile, createServer, joinServer, createChannel, busy, loading, connection: conversation?.contact ? (directInbox.connected ? 'Ao vivo' : 'Reconectando') : connection, hasOlder, loadOlder, file, chooseFile, refresh: () => run(refresh) };
+  return { api, acceptInvite, startDirect, ...directInbox, pushNotice, openNotification, openNotice, dismissPushNotice: () => setPushNotice(null), contacts, loadAttachment, user, saveAppearance, profileMedia, saveServerAppearance, serverMedia, members, loadMembers, updateRole, removeMember, deleteMessage, editMessage, hasDraft, servers, serverId, conversations, conversation, messages, draft, setDraft: updateDraft, query, setQuery, profile: { name: user.username, status: user.publicId ?? user.email }, profileOpen, setProfileOpen, selectArea, selectConversation, sendMessage, saveProfile, createServer, joinServer, createChannel, busy, loading, connection: conversation?.contact ? (directInbox.connected ? 'Ao vivo' : 'Reconectando') : connection, hasOlder, loadOlder, file, chooseFile, refresh: () => run(async () => { await refresh(); }) };
 }
 export type ChatController = ReturnType<typeof useChatController>;

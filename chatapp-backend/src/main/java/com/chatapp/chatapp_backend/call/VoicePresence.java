@@ -10,4 +10,7 @@ public class VoicePresence {
     @Id private String email;
     @Column(nullable=false) private Long channelId;
     @Column(nullable=false) private Instant seenAt;
+    private Boolean muted;
+    private Boolean cameraEnabled;
+    private Boolean sharing;
 }

@@ -67,9 +67,11 @@ fun HomeScreen(
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T = CallViewModel(app, identity) as T
     })
-    val pager = rememberPagerState(initialPage = 1, pageCount = { 3 })
-    val tab = listOf("servers", "friends", "profile")[pager.currentPage]
+    val pager = rememberPagerState(initialPage = 1, pageCount = { 4 })
+    val tab = listOf("servers", "friends", "work", "profile")[pager.currentPage]
     var channelId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var channelPage by rememberSaveable { mutableStateOf(0) }
+    val directory by servers.servers.collectAsStateWithLifecycle()
     var channelName by rememberSaveable { mutableStateOf("") }
     var channelType by rememberSaveable { mutableStateOf("TEXT") }
     var contactEmail by rememberSaveable { mutableStateOf<String?>(null) }
@@ -90,10 +92,12 @@ fun HomeScreen(
                 pager.scrollToPage(1)
                 return
             }
-            val channel = app.servers.list().flatMap { it.channels }.firstOrNull { it.id == target.channelId && it.type == "TEXT" }
+            val available = app.servers.list()
+            val channel = available.flatMap { it.channels }.firstOrNull { it.id == target.channelId && it.type == "TEXT" }
                 ?: error("A conversa deste aviso não está disponível para esta conta.")
             channelId = channel.id; channelName = channel.name; channelType = channel.type
-            pager.scrollToPage(0)
+            channelPage = if (available.any { it.spaceType == "WORK" && it.channels.any { c -> c.id == channel.id } }) 2 else 0
+            pager.scrollToPage(channelPage)
         } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
         catch (error: Exception) { notificationError = error.message ?: "Não foi possível abrir a conversa." }
     }
@@ -111,7 +115,7 @@ fun HomeScreen(
     DisposableEffect(tab, contactEmail, channelId) {
         app.visibleConversation = when {
             tab == "friends" && contactEmail != null -> "direct:$contactEmail"
-            tab == "servers" && channelId != null -> "channel:$channelId"
+            (tab == "servers" || tab == "work") && pager.currentPage == channelPage && channelId != null -> "channel:$channelId"
             else -> null
         }
         onDispose { app.visibleConversation = null }
@@ -128,12 +132,13 @@ fun HomeScreen(
             NavigationBar(containerColor = RailBackground, windowInsets = WindowInsets(0, 0, 0, 0)) {
                 NavigationBarItem(selected = tab == "servers",
                     onClick = { channelId = null; navigate(0) },
-                    icon = { Icon(Icons.Default.Menu, null) }, label = { Text("Servidores") })
+                    icon = { Icon(Icons.Default.Menu, null) }, label = { Text("Comunidades") })
                 NavigationBarItem(selected = tab == "friends",
                     onClick = { navigate(1); contactEmail = null; calls.refreshContacts() },
-                    icon = { Icon(Icons.Default.Face, null) }, label = { Text("Amigos") })
+                    icon = { Icon(Icons.Default.Face, null) }, label = { Text("Pessoal") })
+                NavigationBarItem(selected = tab == "work", onClick = { navigate(2) }, icon = { Icon(Icons.Default.Home, null) }, label = { Text("Trabalho") })
                 NavigationBarItem(selected = tab == "profile",
-                    onClick = { navigate(2) },
+                    onClick = { navigate(3) },
                     icon = { Icon(Icons.Default.Person, null) }, label = { Text("Perfil") })
             }
             }
@@ -162,17 +167,20 @@ fun HomeScreen(
             CallPanel(calls)
             callState.error?.let { Text(it, Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.error) }
             callState.room?.let { room ->
-                if (tab != "servers" || channelId != room.channelId) TextButton(onClick = { channelId = room.channelId; channelName = callState.roomName; channelType = "VOICE"; navigate(0) }) { Text("Voltar à chamada: ${callState.roomName}") }
+                if (pager.currentPage != channelPage || channelId != room.channelId) TextButton(onClick = { channelId = room.channelId; channelName = callState.roomName; channelType = "VOICE"; channelPage = if (directory.any { it.spaceType == "WORK" && it.channels.any { c -> c.id == room.channelId } }) 2 else 0; navigate(channelPage) }) { Text("Voltar à chamada: ${callState.roomName}") }
             }
             HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth(), key = { it }) { page ->
             when {
-                page == 2 -> ProfileScreen(app, email) { calls.end(); onLogout() }
-                page == 0 && channelId != null && channelType == "VOICE" -> CallRoomScreen(calls, channelId!!, channelName) { channelId = null; navigate(0) }
-                page == 0 && channelId != null -> channelContent(channelId!!, channelName, identity) {
-                    channelId = null; navigate(0)
+                page == 3 -> ProfileScreen(app, email) { calls.end(); onLogout() }
+                (page == 0 || page == 2) && page == channelPage && channelId != null && channelType == "VOICE" -> CallRoomScreen(calls, channelId!!, channelName) { channelId = null; navigate(page) }
+                (page == 0 || page == 2) && page == channelPage && channelId != null -> channelContent(channelId!!, channelName, identity) {
+                    channelId = null; navigate(page)
                 }
-                page == 0 -> ServerListScreen(servers, identity) { id, name, type ->
-                    channelId = id; channelName = name; channelType = type
+                (page == 0 || page == 2) -> ServerListScreen(servers, identity, visible = pager.currentPage == page, spaceType = if (page == 2) "WORK" else "COMMUNITY", onJoinedSpace = { kind ->
+                    if (kind.startsWith("REFRESH:")) scope.launch { try { val id = kind.substringAfter(":").toLong(); val joined = app.servers.list().firstOrNull { it.id == id }; navigate(if (joined?.spaceType == "WORK") 2 else 0) } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled } catch (_: Exception) { notificationError = "Equipe adicionada. Atualize a lista para abri-la." } }
+                    else navigate(if (kind == "WORK") 2 else 0)
+                }) { id, name, type ->
+                    channelId = id; channelName = name; channelType = type; channelPage = page
                 }
                 contactEmail != null -> key(contactEmail) { DirectConversation(app, identity, CallContact(contactEmail!!, contactName), calls, inbox, pager.currentPage == 1) { contactEmail = null } }
                 else -> FriendsScreen(app, pager.currentPage == 1, inbox.unread, { contactEmail = it.email; contactName = it.username }, { calls.refreshContacts() })

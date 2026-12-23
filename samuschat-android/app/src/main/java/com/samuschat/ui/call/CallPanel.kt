@@ -63,8 +63,8 @@ fun CallPanel(model: CallViewModel) {
                             Text(peerName, style = MaterialTheme.typography.titleLarge)
                             Text(when { state.connected -> "Em chamada"; call.state == "RINGING" -> if (call.callee == model.email) "Chamada recebida" else "Chamando…"; else -> "Conectando…" })
                             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                            if (!state.remoteSharing && !state.remoteCamera) CallParticipant(peerName, if (state.connected) "Em chamada" else "Aguardando conexão", avatarUrl = peer?.avatarUrl, speaking = "remote" in state.speaking)
-                            CallParticipant("Você", if (state.muted) "Microfone silenciado" else "Microfone ativo", avatarUrl = state.ownAvatarUrl, speaking = model.email in state.speaking && !state.muted)
+                            if (!state.remoteSharing && !state.remoteCamera) CallParticipant(peerName, if (state.connected) "Em chamada" else "Aguardando conexão", avatarUrl = peer?.avatarUrl, speaking = "remote" in state.speaking && !state.remoteMuted, muted = state.remoteMuted)
+                            CallParticipant("Você", if (state.muted) "Microfone silenciado" else "Microfone ativo", avatarUrl = state.ownAvatarUrl, speaking = model.email in state.speaking && !state.muted, muted = state.muted, camera = state.cameraEnabled)
                             model.rtc?.let { engine ->
                                 if (state.sharing || state.cameraEnabled) {
                                     CallParticipant(if (state.cameraEnabled) "Sua câmera" else "Sua tela", "Prévia da transmissão", sharing = true, avatarUrl = state.ownAvatarUrl, speaking = model.email in state.speaking && !state.muted) {
@@ -120,8 +120,8 @@ fun ScreenShareButton(model: CallViewModel, compact: Boolean = false, connected:
         CallControl(if (state.sharing) "Parar tela" else "Transmitir",
         if (state.sharing) "Parar transmissão" else "Compartilhar tela do celular", ScreenPhone,
         color = if (state.sharing) CallGreen else ControlBackground,
-        enabled = !state.busy && !state.cameraEnabled && (connected || state.sharing), onClick = shareAction)
-    } else FilledTonalButton(onClick = shareAction, enabled = !state.busy && !state.cameraEnabled && (connected || state.sharing)) {
+        enabled = !state.busy && (!state.cameraEnabled || state.room != null) && (connected || state.sharing), onClick = shareAction)
+    } else FilledTonalButton(onClick = shareAction, enabled = !state.busy && (!state.cameraEnabled || state.room != null) && (connected || state.sharing)) {
         Icon(ScreenPhone, null); Spacer(Modifier.width(8.dp))
         Text(if (state.sharing) "Parar compartilhamento" else "Compartilhar tela")
     }
@@ -132,8 +132,9 @@ fun CameraButton(model: CallViewModel) {
     val state by model.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var requestedCallId by remember { mutableStateOf<String?>(null) }
+    fun target() = model.state.value.let { it.room?.channelId?.let { id -> "room:$id" } ?: it.call?.id }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (model.state.value.call?.id == requestedCallId && requestedCallId != null) {
+        if (target() == requestedCallId && requestedCallId != null) {
             if (granted) model.camera() else model.cameraPermissionDenied()
         }
         requestedCallId = null
@@ -141,10 +142,10 @@ fun CameraButton(model: CallViewModel) {
     FilledTonalButton(onClick = {
         if (state.cameraEnabled || context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) model.camera()
         else {
-            requestedCallId = state.call?.id
+            requestedCallId = target()
             permission.launch(Manifest.permission.CAMERA)
         }
-    }, enabled = !state.busy && !state.sharing && state.connected) {
+    }, enabled = !state.busy && (!state.sharing || state.room != null) && (state.connected || state.room != null)) {
         Text(if (state.cameraEnabled) "Desligar câmera" else "Ligar câmera")
     }
 }

@@ -22,6 +22,7 @@ public class DirectMessageNotifications {
     @TransactionalEventListener
     public void created(DirectMessageCreatedEvent event) {
         var message=event.message();
+        if (message.getEditedAt() != null) return;
         try { executor.execute(()->{
             try { notifications.notify(List.of(message.getRecipientEmail()), "SamusChat", "Nova mensagem privada", "direct", message.getSenderEmail()); }
             catch(RuntimeException failure) { log.warn("Private notification unavailable for message {}",message.getId()); }

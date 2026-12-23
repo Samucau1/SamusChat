@@ -1,12 +1,13 @@
-import { DeviceAudioTransport } from '../models/deviceAudio';
+import { pttEnabled, usePushToTalk } from './usePushToTalk';
+import { DeviceAudioTransport, screenAudioChannelOptions } from '../models/deviceAudio';
 import { applyRemoteAnswer } from '../models/remoteAnswer';
 import { configureScreenReceiver } from '../models/screenReceiver';
 import { captureMicrophone, rememberMicrophone } from '../models/microphone';
 import { useScreenFeedback } from './useScreenFeedback';
 import type { ScreenPreferences } from './useScreenPreferences';
 import { useEffect, useRef, useState } from 'react';
-import { ApiRepository, type CallSession } from '../models/apiRepository';
-import { constrainScreen, constrainSender, captureScreen, screenShareError, preferEfficientEncoder } from '../models/screenShare';
+import { ApiError, ApiRepository, type CallSession } from '../models/apiRepository';
+import { constrainScreen, constrainSender, captureScreen, screenAudioWarning, screenShareError, preferEfficientEncoder } from '../models/screenShare';
 
 const terminal = (state: string) => ['ENDED', 'DECLINED', 'EXPIRED'].includes(state);
 export async function gathered(peer: RTCPeerConnection) {
@@ -15,7 +16,11 @@ export async function gathered(peer: RTCPeerConnection) {
     const finish = () => { clearTimeout(timer); peer.removeEventListener('icegatheringstatechange', changed); peer.removeEventListener('connectionstatechange', closed); };
     const changed = () => { if (peer.iceGatheringState === 'complete') { finish(); resolve(); } };
     const closed = () => { if (peer.connectionState === 'closed') { finish(); reject(new Error('Chamada encerrada.')); } };
-    const timer = setTimeout(() => { finish(); reject(new Error('Não foi possível encontrar um caminho de mídia. Verifique a configuração TURN.')); }, 15000);
+    const timer = setTimeout(() => {
+      finish();
+      if (peer.connectionState !== 'closed' && /^a=candidate:/m.test(peer.localDescription?.sdp ?? '')) resolve();
+      else reject(new Error('Não foi possível encontrar um caminho de mídia. Verifique a configuração TURN.'));
+    }, 15000);
     peer.addEventListener('icegatheringstatechange', changed); peer.addEventListener('connectionstatechange', closed); changed();
   });
 }
@@ -27,6 +32,7 @@ export function useCallController(api: ApiRepository, email: string, onError: (e
   const [cameraEnabled, setCameraEnabled] = useState(false);
   const [cameraStarting, setCameraStarting] = useState(false);
   const [remoteCamera, setRemoteCamera] = useState(false);
+  const [remoteMuted, setRemoteMuted] = useState<boolean | undefined>();
   const [cameraPreview, setCameraPreview] = useState<MediaStream | null>(null);
   const [screenStarting, setScreenStarting] = useState(false);
   const screenProfile = useRef(preferences.profile);
@@ -48,15 +54,27 @@ export function useCallController(api: ApiRepository, email: string, onError: (e
   const [audioBlocked, setAudioBlocked] = useState(false);
   const [audioNotice, setAudioNotice] = useState('');
   const [microphoneStream, setMicrophoneStream] = useState<MediaStream | null>(null);
+  const talkKey = usePushToTalk(microphone, microphoneStream, setMuted);
   const control = useRef<RTCDataChannel | null>(null);
+  useEffect(() => {
+    if (control.current?.readyState === 'open') control.current.send(muted ? 'mic:muted' : 'mic:active');
+  }, [muted]);
   const alive = useRef(true);
   const generation = useRef(0);
+  const disconnectedAt = useRef(0);
+  const retryAt = useRef(0);
+  const refreshIceAt = useRef(0);
   const working = useRef(false);
+  const recoverNow = useRef<() => void>(() => {});
+  const recoveryTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const errorRef = useRef(onError); errorRef.current = onError;
-  const feedback = useScreenFeedback(sharing, preferences.automatic, screenProfile, () => screen.current?.getVideoTracks()[0], () => videoSender.current ? [videoSender.current] : []);
+  const feedback = useScreenFeedback(sharing, preferences.automatic, screenProfile, () => screen.current?.getVideoTracks()[0], () => videoSender.current ? [videoSender.current] : [], () => peer.current ? [peer.current] : []);
   function update(value: CallSession | null) { ref.current = value; if (alive.current) setCall(value); }
   function cleanup() {
+    clearTimeout(recoveryTimer.current);
+    if (alive.current) setRemoteMuted(undefined);
     audio.current?.close(); audio.current = null;
+    disconnectedAt.current = retryAt.current = 0;
     generation.current++; peer.current?.close(); peer.current = null;
     for (const stream of [microphone.current, screen.current, placeholder.current, camera.current]) stream?.getTracks().forEach(track => track.stop());
     camera.current = null;
@@ -72,10 +90,12 @@ export function useCallController(api: ApiRepository, email: string, onError: (e
       if (!alive.current || control.current !== channel) return;
       if (['screen:on', 'screen:off'].includes(event.data)) setRemoteSharing(event.data === 'screen:on');
       if (['camera:on', 'camera:off'].includes(event.data)) setRemoteCamera(event.data === 'camera:on');
+      if (['mic:muted', 'mic:active'].includes(event.data)) setRemoteMuted(event.data === 'mic:muted');
     };
     channel.onopen = () => {
       channel.send(screen.current ? 'screen:on' : 'screen:off');
       channel.send(camera.current ? 'camera:on' : 'camera:off');
+      channel.send(microphone.current?.getAudioTracks()[0]?.enabled === false ? 'mic:muted' : 'mic:active');
     };
   }
   async function prepare(caller: boolean) {
@@ -86,9 +106,11 @@ export function useCallController(api: ApiRepository, email: string, onError: (e
     void audio.current.activate().catch(() => setAudioBlocked(true));
     const stream = await captureMicrophone();
     if (!alive.current || currentGeneration !== generation.current) { stream.getTracks().forEach(track => track.stop()); throw new Error('Chamada encerrada.'); }
+    if (pttEnabled()) { stream.getAudioTracks()[0].enabled = false; setMuted(true); }
     microphone.current = stream; setMicrophoneStream(stream);
     const iceServers = await api.ice();
     if (!alive.current || currentGeneration !== generation.current) throw new Error('Chamada encerrada.');
+    refreshIceAt.current = Date.now() + 45 * 60000;
     const connection = new RTCPeerConnection({ iceServers }); peer.current = connection;
     connection.addTrack(stream.getAudioTracks()[0], stream);
     // Negotiate a video track up front, as the Android client does, so sharing
@@ -102,7 +124,7 @@ export function useCallController(api: ApiRepository, email: string, onError: (e
     connection.ondatachannel = event => attach(event.channel);
     if (caller) {
       attach(connection.createDataChannel('call-control'));
-      attach(connection.createDataChannel('device-audio', { ordered: false, maxRetransmits: 0 }));
+      attach(connection.createDataChannel('device-audio', screenAudioChannelOptions));
     }
     connection.ontrack = event => {
       if (!alive.current || peer.current !== connection) return;
@@ -112,7 +134,12 @@ export function useCallController(api: ApiRepository, email: string, onError: (e
     connection.onconnectionstatechange = () => {
       if (!alive.current || peer.current !== connection) return;
       setStatus(connection.connectionState === 'connected' ? 'Em chamada' : connection.connectionState === 'disconnected' ? 'Conexão interrompida' : 'Conectando');
-      if (connection.connectionState === 'failed') { errorRef.current(new Error('A conexão de mídia falhou. Encerre e tente novamente.')); void end(); }
+      if (['failed', 'disconnected'].includes(connection.connectionState)) {
+        disconnectedAt.current ||= Date.now();
+        setStatus('Reconectando…');
+        clearTimeout(recoveryTimer.current);
+        recoveryTimer.current = setTimeout(() => { if (peer.current === connection && ['failed','disconnected'].includes(connection.connectionState)) recoverNow.current(); }, 1000);
+      } else if (connection.connectionState === 'connected') { disconnectedAt.current = 0; clearTimeout(recoveryTimer.current); }
     };
     return connection;
   }
@@ -121,35 +148,61 @@ export function useCallController(api: ApiRepository, email: string, onError: (e
     update(value);
     if (value.state === 'RINGING') { setStatus(value.caller === email ? 'Chamando…' : 'Chamada recebida'); return; }
     const currentGeneration = generation.current;
+    const connection = peer.current;
+    const restart = value.state === 'ACTIVE' && !value.answer;
+    if (connection && (Date.now() >= refreshIceAt.current || restart && connection.signalingState === 'stable')) {
+      const iceServers = await api.ice();
+      if (peer.current !== connection) return;
+      connection.setConfiguration({ ...connection.getConfiguration(), iceServers });
+      refreshIceAt.current = Date.now() + 45 * 60000;
+    }
+    if (connection && value.answer && disconnectedAt.current && Date.now() - disconnectedAt.current >= 1000 && Date.now() >= retryAt.current) {
+      retryAt.current = Date.now() + 20000;
+      try { await api.callAction(value.id, 'restart', value.answer); }
+      catch (error) { retryAt.current = Date.now() + 1000; throw error; }
+      return;
+    }
     if (value.caller === email && !value.offer) {
       const connection = await prepare(true);
-      await connection.setLocalDescription(await connection.createOffer()); await gathered(connection);
+      if (connection.signalingState !== 'have-local-offer') await connection.setLocalDescription(await connection.createOffer({ iceRestart: restart })); await gathered(connection);
       if (generation.current !== currentGeneration || !alive.current) return;
       const next = await api.callAction(value.id, 'offer', connection.localDescription!.sdp);
       if (generation.current === currentGeneration && alive.current) update(next);
     } else if (value.callee === email && value.offer && !value.answer) {
       const connection = await prepare(false);
-      await connection.setRemoteDescription({ type: 'offer', sdp: value.offer });
-      await connection.setLocalDescription(await connection.createAnswer()); await gathered(connection);
+      if (connection.remoteDescription?.sdp !== value.offer || !connection.localDescription) {
+        await connection.setRemoteDescription({ type: 'offer', sdp: value.offer });
+        await connection.setLocalDescription(await connection.createAnswer());
+      } await gathered(connection);
       if (generation.current !== currentGeneration || !alive.current) return;
       const next = await api.callAction(value.id, 'answer', connection.localDescription!.sdp);
-      if (generation.current === currentGeneration && alive.current) update(next);
-    } else if (value.caller === email && value.answer && peer.current && !peer.current.remoteDescription) {
+      if (generation.current === currentGeneration && alive.current) {
+        update(next);
+        if (connection.connectionState === 'connected') { disconnectedAt.current = 0; setStatus('Em chamada'); }
+      }
+    } else if (value.caller === email && value.answer && peer.current?.signalingState === 'have-local-offer') {
       await applyRemoteAnswer(peer.current, value.answer);
+      if (peer.current?.connectionState === 'connected') { disconnectedAt.current = 0; setStatus('Em chamada'); }
     }
   }
   useEffect(() => {
     alive.current = true; let active = true; let timer: number;
+    recoverNow.current = () => {
+      if (!active || working.current || !ref.current) return;
+      working.current = true;
+      void progress(ref.current).catch(() => { if (active) setStatus('Reconectando…'); }).finally(() => { working.current = false; });
+    };
     const tick = async () => {
       if (!active) return;
       if (!working.current) {
         working.current = true;
         const epoch = generation.current;
         try { const value = ref.current ? await api.call(ref.current.id) : (await api.calls()).find(item => item.channelId === null); if (active && generation.current === epoch && value) await progress(value); }
-        catch (problem) { if (active && generation.current === epoch) { errorRef.current(problem); if (ref.current) { const id = ref.current.id; cleanup(); update(null); void api.callAction(id, 'end').catch(() => {}); } } }
+        catch (problem) { if (active && generation.current === epoch) { if (problem instanceof ApiError && [401, 403, 404].includes(problem.status)) { cleanup(); update(null); errorRef.current(problem); }
+          else if (ref.current && peer.current?.connectionState !== 'connected') setStatus('Tentando reconectar…'); } }
         finally { working.current = false; }
       }
-      if (active) timer = window.setTimeout(tick, 1500);
+      if (active) timer = window.setTimeout(tick, 1000);
     };
     void tick();
     return () => { active = false; alive.current = false; clearTimeout(timer); const id = ref.current?.id; cleanup(); if (id) void api.callAction(id, 'end').catch(() => {}); };
@@ -169,7 +222,7 @@ export function useCallController(api: ApiRepository, email: string, onError: (e
     const id = ref.current?.id; cleanup(); update(null);
     if (id) try { await api.callAction(id, decline ? 'decline' : 'end'); } catch (problem) { errorRef.current(problem); }
   }
-  function toggleMute() { const track = microphone.current?.getAudioTracks()[0]; if (track) { track.enabled = !track.enabled; setMuted(!track.enabled); } }
+  function toggleMute() { if (pttEnabled()) return; const track = microphone.current?.getAudioTracks()[0]; if (track) { track.enabled = !track.enabled; setMuted(!track.enabled); } }
   async function stopCamera() {
     const stream = camera.current;
     camera.current = null;
@@ -252,7 +305,7 @@ export function useCallController(api: ApiRepository, email: string, onError: (e
       screen.current = stream;
       try {
         const sending = await audio.current?.startCapture(stream);
-        if (alive.current && generation.current === currentGeneration) setAudioNotice(sending ? 'Áudio da transmissão ativado' : 'Esta fonte veio sem áudio. No seletor, marque Compartilhar áudio ou escolha uma aba com som.');
+        if (alive.current && generation.current === currentGeneration) setAudioNotice(screenAudioWarning(stream) ?? (sending ? 'Áudio da transmissão ativado' : 'Esta fonte veio sem áudio. No seletor, marque Compartilhar áudio ou escolha uma aba com som.'));
       } catch { if (alive.current) setAudioNotice('Não foi possível enviar o áudio da tela. Pare e selecione outra fonte com áudio.'); }
       if (!alive.current || generation.current !== currentGeneration || screen.current !== stream) return;
       track.onended = () => { if (screen.current === stream) void stopSharing(); };
@@ -270,13 +323,13 @@ export function useCallController(api: ApiRepository, email: string, onError: (e
     if (!previous || !sender) { rememberMicrophone(id); return; }
     const next = await captureMicrophone(id);
     if (generation.current !== currentGeneration || microphone.current !== previous) { next.getTracks().forEach(track => track.stop()); return; }
-    next.getAudioTracks()[0].enabled = previous.getAudioTracks()[0].enabled;
+    next.getAudioTracks()[0].enabled = !pttEnabled() && previous.getAudioTracks()[0].enabled;
     try { await sender.replaceTrack(next.getAudioTracks()[0]); }
     catch (problem) { next.getTracks().forEach(track => track.stop()); throw problem; }
     if (generation.current !== currentGeneration) { next.getTracks().forEach(track => track.stop()); return; }
     microphone.current = next; setMicrophoneStream(next); rememberMicrophone(id); previous.getTracks().forEach(track => track.stop());
   }
   const activateAudio = () => { void audio.current?.activate().catch(() => setAudioBlocked(true)); };
-  return { cameraEnabled, cameraStarting, cameraPreview, remoteCamera, toggleCamera, microphoneStream, changeMicrophone, audioBlocked, audioNotice, activateAudio, feedback, screenStarting, call, status, muted, sharing, remoteSharing, remote, preview: previewVisible ? preview : null, previewVisible, setPreviewVisible, busy, invite, accept, end, toggleMute, share };
+  return { talkKey, cameraEnabled, cameraStarting, cameraPreview, remoteCamera, remoteMuted, toggleCamera, microphoneStream, changeMicrophone, audioBlocked, audioNotice, activateAudio, feedback, screenStarting, call, status, muted, sharing, remoteSharing, remote, preview: previewVisible ? preview : null, previewVisible, setPreviewVisible, busy, invite, accept, end, toggleMute, share };
 }
 export type CallController = ReturnType<typeof useCallController>;

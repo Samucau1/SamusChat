@@ -17,6 +17,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class DirectMessageTests {
     @Autowired MockMvc mvc;
     @Autowired UserRepository users;
+    @Autowired com.chatapp.chatapp_backend.repository.DirectMessageRepository messages;
     @Autowired JwtUtil jwt;
     @Autowired org.springframework.transaction.PlatformTransactionManager transactions;
     @Autowired com.chatapp.chatapp_backend.controller.DirectMessageController controller;
@@ -43,6 +44,26 @@ class DirectMessageTests {
         user.setPassword("test-hash");
         return users.save(user).getEmail();
     }
+    @Test void cursorRecoversMoreThanFiftyMessagesWithoutLeakingAnotherConversation() throws Exception {
+        String a=account(), b=account(), c=account();
+        var ids=new java.util.ArrayList<Long>();
+        for(int i=0;i<120;i++) {
+            var m=new com.chatapp.chatapp_backend.entity.DirectMessage();
+            m.setSenderEmail(a);m.setSenderUsername("sender");m.setRecipientEmail(b);m.setContent("seq-"+i);
+            ids.add(messages.save(m).getId());
+        }
+        var mapper=new com.fasterxml.jackson.databind.ObjectMapper(); long cursor=0;
+        var recovered=new java.util.ArrayList<Long>();
+        for(int page=0;page<3;page++) {
+            var result=mvc.perform(get("/api/direct-messages").param("contact",a).param("afterId",Long.toString(cursor))
+                .header("Authorization","Bearer "+jwt.generateToken(b))).andExpect(status().isOk()).andReturn();
+            var data=mapper.readTree(result.getResponse().getContentAsString()).get("data");
+            for(var row:data) { cursor=row.get("id").asLong(); recovered.add(cursor); }
+        }
+        org.assertj.core.api.Assertions.assertThat(recovered).containsExactlyElementsOf(ids);
+        mvc.perform(get("/api/direct-messages").param("contact",a).param("afterId","0")
+            .header("Authorization","Bearer "+jwt.generateToken(c))).andExpect(status().isOk()).andExpect(jsonPath("$.data").isEmpty());
+    }
     @Test void messagesArePersistedBidirectionalAndPrivate() throws Exception {
         String a = account(), b = account(), outsider = account();
         mvc.perform(post("/api/direct-messages").param("contact", b)
@@ -56,6 +77,22 @@ class DirectMessageTests {
             .header("Authorization", "Bearer "+jwt.generateToken(outsider)))
             .andExpect(status().isOk()).andExpect(jsonPath("$.data").isEmpty());
         mvc.perform(get("/api/direct-messages").param("contact", b)).andExpect(status().isUnauthorized());
+    }
+    @Test void onlyTheAuthorCanEditWithinTheOriginalConversation() throws Exception {
+        String a = account(), b = account(), outsider = account();
+        var auth = new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(a, null);
+        var body = new com.chatapp.chatapp_backend.dto.MessageRequest();
+        body.setContent("original");
+        long id = controller.send(auth, b, body).getData().getId();
+        String path = "/api/direct-messages/"+id;
+        for (String who : new String[]{b, outsider})
+            mvc.perform(put(path).param("contact", a).header("Authorization", "Bearer "+jwt.generateToken(who))
+                .contentType("application/json").content("{\"content\":\"update\"}")).andExpect(status().isForbidden());
+        mvc.perform(put(path).param("contact", b).header("Authorization", "Bearer "+jwt.generateToken(a))
+            .contentType("application/json").content("{\"content\":\"update\"}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.data.editedAt").isNotEmpty());
+        mvc.perform(get("/api/direct-messages").param("contact", a).header("Authorization", "Bearer "+jwt.generateToken(b)))
+            .andExpect(jsonPath("$.data[0].content").value("update")).andExpect(jsonPath("$.data.length()").value(1));
     }
     @Test void invalidMessagesAndMissingContactsAreRejected() throws Exception {
         String a = account(), b = account(), token = "Bearer "+jwt.generateToken(a);

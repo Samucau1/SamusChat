@@ -21,6 +21,7 @@ public class SecurityConfig {
 
     private final JwtFilter jwtFilter;
     private final RateLimitFilter rateLimitFilter;
+    private final com.chatapp.chatapp_backend.security.AuthenticatedTrafficFilter authenticatedTrafficFilter;
     private final ApiErrorWriter apiErrorWriter;
     private final com.chatapp.chatapp_backend.security.TransportSecurityFilter transportSecurityFilter;
 
@@ -42,6 +43,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/logout", "/api/auth/session").authenticated()
                         .requestMatchers("/api/auth/**").permitAll()
+                        // These endpoints authenticate a separate, scoped Bot credential in BotService.
+                        .requestMatchers("/api/bot-api/**").permitAll()
                         .requestMatchers("/ws/**").permitAll()
                         .requestMatchers("/uploads/appearance/**").permitAll()
                         .requestMatchers("/actuator/info", "/actuator/metrics/**").denyAll()
@@ -50,7 +53,8 @@ public class SecurityConfig {
                 )
                 .addFilterBefore(rateLimitFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(transportSecurityFilter, RateLimitFilter.class)
-                .addFilterAfter(jwtFilter, RateLimitFilter.class);
+                .addFilterAfter(jwtFilter, RateLimitFilter.class)
+                .addFilterAfter(authenticatedTrafficFilter, JwtFilter.class);
 
         return http.build();
     }

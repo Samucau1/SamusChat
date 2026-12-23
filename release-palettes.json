@@ -1,0 +1,57 @@
+[
+  {
+    "key": "aurora",
+    "title": "Aurora",
+    "accent": "66e0cf",
+    "end": "b3f4db",
+    "panel": "0c191b",
+    "chat": "071012",
+    "raised": "173a3b",
+    "muted": "b4d4cf",
+    "outline": "547b77"
+  },
+  {
+    "key": "ocean",
+    "title": "Oceano",
+    "accent": "64caff",
+    "end": "a1ddff",
+    "panel": "0b1724",
+    "chat": "060e18",
+    "raised": "183b55",
+    "muted": "b8ccdf",
+    "outline": "587c99"
+  },
+  {
+    "key": "forest",
+    "title": "Floresta",
+    "accent": "b3df83",
+    "end": "d1efae",
+    "panel": "111b10",
+    "chat": "090f08",
+    "raised": "293e20",
+    "muted": "c3d2b7",
+    "outline": "6b815b"
+  },
+  {
+    "key": "amber",
+    "title": "Âmbar",
+    "accent": "ffd078",
+    "end": "ffe3a9",
+    "panel": "20170d",
+    "chat": "120d07",
+    "raised": "4a351a",
+    "muted": "ddcdb2",
+    "outline": "92784f"
+  },
+  {
+    "key": "graphite",
+    "title": "Grafite",
+    "accent": "c6ced9",
+    "end": "e9edf3",
+    "panel": "171a20",
+    "chat": "0d0f13",
+    "raised": "343b48",
+    "muted": "c1c8d3",
+    "outline": "747e90"
+  }
+]

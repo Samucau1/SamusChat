@@ -21,6 +21,7 @@ public class Message {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+    private LocalDateTime editedAt;
 
     // Content can be null when the message only contains an attachment.
     @Column(length = 2000)
@@ -31,6 +32,10 @@ public class Message {
 
     @Column(nullable = false)
     private String senderUsername;
+
+    @Column(nullable = false)
+    @org.hibernate.annotations.ColumnDefault("false")
+    private boolean senderBot;
 
     @Column(name = "attachment_url")
     private String attachmentUrl;

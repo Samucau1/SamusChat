@@ -18,7 +18,7 @@ public class PublicIdentityService {
     private final UserRepository users;
     private final ObjectMapper mapper;
     private final byte[] key;
-    private static final Set<String> IDENTITIES = Set.of("email", "senderEmail", "recipientEmail", "ownerEmail", "userEmail", "caller", "callee");
+    private static final Set<String> IDENTITIES = Set.of("email", "senderEmail", "recipientEmail", "ownerEmail", "userEmail", "actorEmail", "target", "caller", "callee");
 
     public PublicIdentityService(UserRepository users, ObjectMapper mapper, @Value("${jwt.secret}") String secret) {
         this.users = users; this.mapper = mapper; this.key = secret.getBytes(StandardCharsets.UTF_8);

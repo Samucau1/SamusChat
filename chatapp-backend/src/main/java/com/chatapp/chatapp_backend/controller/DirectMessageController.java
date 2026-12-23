@@ -50,17 +50,38 @@ public class DirectMessageController {
 
     @GetMapping
     public ApiResponse<List<DirectMessage>> history(Authentication auth, @RequestParam String contact,
-            @RequestParam(defaultValue = "0") int page) {
+            @RequestParam(defaultValue = "0") int page, @RequestParam(required = false) Long afterId) {
         contact = identities.resolve(contact);
         validateContact(auth.getName(), contact);
-        if (page < 0) throw new IllegalArgumentException("Página inválida");
-        var history = messages.conversation(auth.getName(), contact, PageRequest.of(page, 50));
+        if (page < 0 || afterId != null && afterId < 0) throw new IllegalArgumentException("Página ou cursor invalido");
+        var history = afterId == null ? messages.conversation(auth.getName(), contact, PageRequest.of(page, 50))
+            : messages.after(auth.getName(),contact,afterId,PageRequest.of(0,50));
         var avatars = new java.util.HashMap<String, String>();
         for (var message : history) {
             String avatar = avatars.computeIfAbsent(message.getSenderEmail(), email -> users.findByEmail(email).map(com.chatapp.chatapp_backend.entity.User::getAvatarUrl).orElse(""));
             message.setSenderAvatarUrl(avatar.isEmpty() ? null : avatar);
         }
         return ApiResponse.success(history);
+    }
+
+    @PutMapping("/{id}")
+    @org.springframework.transaction.annotation.Transactional
+    public ApiResponse<DirectMessage> edit(Authentication auth, @PathVariable Long id,
+            @RequestParam String contact, @RequestBody MessageRequest request) {
+        String recipient = identities.resolve(contact);
+        var message = messages.lockForEdit(id)
+                .filter(m -> auth.getName().equals(m.getSenderEmail()) && recipient.equals(m.getRecipientEmail()))
+                .orElseThrow(() -> new org.springframework.security.access.AccessDeniedException("Edição não permitida"));
+        String content = request.getContent();
+        if (content == null || content.isBlank() || content.length() > 2000)
+            throw new IllegalArgumentException("A mensagem deve ter entre 1 e 2000 caracteres");
+        message.setSenderAvatarUrl(users.findByEmail(auth.getName()).orElseThrow().getAvatarUrl());
+        if (!content.trim().equals(message.getContent())) {
+            message.setContent(content.trim());
+            message.setEditedAt(java.time.LocalDateTime.now());
+            events.publishEvent(new com.chatapp.chatapp_backend.websocket.DirectMessageCreatedEvent(message));
+        }
+        return ApiResponse.success(message);
     }
 
     @PostMapping

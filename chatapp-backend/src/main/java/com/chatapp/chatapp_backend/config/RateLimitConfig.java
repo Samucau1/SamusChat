@@ -27,6 +27,7 @@ public class RateLimitConfig {
     public Bucket resolveBucket(String ip) {
         return limited(ip, general);
     }
+    public Bucket resolveTransportBucket(String ip) { return limited("transport_" + ip, 3600); }
 
     private Bucket createBucket(String ip) {
         Bandwidth limit = Bandwidth.classic(30, Refill.intervally(30, Duration.ofMinutes(1)));
@@ -36,6 +37,9 @@ public class RateLimitConfig {
     public Bucket resolveAuthBucket(String ip) {
         return limited("auth_" + ip, auth);
     }
+
+    public Bucket resolveInviteBucket(String ip) { return limited("invite_" + ip, 10); }
+    public Bucket resolveBotBucket(String id, boolean write) { return limited("bot_" + (write ? "write_" : "read_") + id, write ? 30 : 120); }
 
     public Bucket resolveCallBucket(String ip) {
         return limited("calls_" + ip, 180);

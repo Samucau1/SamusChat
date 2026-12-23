@@ -13,6 +13,11 @@ public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
+    @ExceptionHandler(org.springframework.web.bind.MethodArgumentNotValidException.class)
+    public ResponseEntity<ApiResponse<Void>> validation(Exception ex) {
+        return ResponseEntity.badRequest().body(ApiResponse.error("Preencha todos os campos obrigatorios com valores validos"));
+    }
+
     @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
     public ResponseEntity<ApiResponse<Void>> denied(Exception ex) { return ResponseEntity.status(403).body(ApiResponse.error("Acesso negado")); }
     @ExceptionHandler(org.springframework.web.server.ResponseStatusException.class)

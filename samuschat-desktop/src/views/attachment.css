@@ -1,0 +1,10 @@
+.media-preview { position:relative; display:table; margin-top:8px; max-width:100%; min-height:40px }
+.media-open { position:relative; display:block; overflow:hidden; padding:0; min-width:120px; min-height:56px; border-radius:10px; background:#111; max-width:100% }
+.media-open img,.media-open video { display:block; margin:auto; max-width:min(420px,100%); max-height:300px; object-fit:contain }
+.media-open span { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); padding:10px 14px; border-radius:50%; background:#161616cc; color:white }
+.media-save,.media-close { position:absolute; top:5px; display:grid; place-items:center; width:40px; height:40px; border-radius:8px; background:#151515c9; color:white; z-index:1 }
+.media-save { right:5px }
+.media-close { left:5px; font-size:24px }
+dialog.media-viewer { padding:0; width:fit-content; min-width:120px; min-height:56px; max-width:94vw; background:#111; color:white; border:0; border-radius:10px }
+.media-viewer img,.media-viewer video { display:block; max-width:92vw; max-height:85dvh; object-fit:contain }
+.media-viewer p { padding:0 12px }

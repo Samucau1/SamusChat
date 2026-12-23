@@ -12,6 +12,8 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableSharedFlow
 import com.samuschat.util.CoalescingRecovery
 import com.samuschat.util.maintainConnection
+import com.samuschat.util.networkChanges
+import kotlinx.coroutines.flow.drop
 
 class DirectInbox {
     var unread by mutableStateOf<Map<String, Long>>(emptyMap())
@@ -44,7 +46,7 @@ fun rememberDirectInbox(app: SamusChatApplication, identity: String, activeConta
                     socket.connect(token,
                         onMessage = { message -> launch {
                             inbox.events.emit(message)
-                            if (seen.accept(message)) {
+                            if (seen.accept(message) && message.editedAt == null) {
                                 if (currentContact != message.senderEmail) inbox.notice = message
                             }
                             refresh?.cancel()
@@ -52,7 +54,7 @@ fun rememberDirectInbox(app: SamusChatApplication, identity: String, activeConta
                         } },
                         onOpen = { opened(); launch { inbox.live = true; inbox.refresh(app) } },
                         onClose = { closed(); launch { inbox.live = false } })
-                }, disconnect = { socket.disconnect() })
+                }, disconnect = { socket.disconnect() }, changes = networkChanges(app).drop(1))
             } finally { inbox.live = false; refresh?.cancel(); socket.disconnect() }
         }
     }

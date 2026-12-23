@@ -8,12 +8,13 @@ import com.samuschat.util.Constants
 import retrofit2.Response
 import kotlinx.coroutines.flow.first
 
-class ApiFailure(val status: Int, message: String) : Exception(message)
+class ApiFailure(val status: Int, message: String, val retryAfterMs: Long = 0) : Exception(message)
 fun <T> Response<ApiResponse<T>>.checked(): ApiResponse<T> {
     val envelope = body()
     if (isSuccessful && envelope?.success == true) return envelope
     val detail = runCatching { Gson().fromJson(errorBody()?.string(), ApiResponse::class.java) }.getOrNull()
-    throw ApiFailure(code(), detail?.error ?: detail?.message ?: envelope?.error ?: "Falha na solicitação (${code()})")
+    val retryMs = ((headers()["Retry-After"] ?: headers()["X-Rate-Limit-Retry-After"])?.toLongOrNull() ?: 0L).coerceIn(0, 3600) * 1000
+    throw ApiFailure(code(), detail?.error ?: detail?.message ?: envelope?.error ?: "Falha na solicitação (${code()})", retryMs)
 }
 fun <T> Response<ApiResponse<T>>.data(): T = checked().data ?: error("Resposta sem dados")
 class AuthRepository(private val api: ApiService, private val tokens: TokenManager) {
@@ -47,8 +48,8 @@ class AuthRepository(private val api: ApiService, private val tokens: TokenManag
 }
 class ServerRepository(private val api: ApiService, private val tokens: TokenManager) {
     suspend fun list() = api.servers(tokens.authorization()).data()
-    suspend fun create(name: String) = api.createServer(tokens.authorization(), ServerRequest(name.trim(), null)).data()
-    suspend fun join(id: Long) = api.join(tokens.authorization(), id).checked()
+    suspend fun create(name: String, work: Boolean = false) = (if (work) api.createTestTeam(tokens.authorization(), ServerRequest(name.trim(), null)) else api.createServer(tokens.authorization(), ServerRequest(name.trim(), null))).data()
+    suspend fun join(code: String) = api.join(tokens.authorization(), ServerJoinRequest(code)).checked()
     suspend fun createChannel(id: Long, name: String, type: String) = api.createChannel(tokens.authorization(), id, ChannelRequest(name.trim(), type)).data()
 }
 class MessageRepository(private val api: ApiService, private val tokens: TokenManager) {

@@ -19,11 +19,60 @@ public class VoiceRoomService {
     private final UserRepository users;
     private final PermissionService permissions;
     private final EntityManager entityManager;
-    public record Room(Long channelId,List<CallService.Contact> participants,List<CallService.View> sessions,int capacity) {}
+    private final org.springframework.context.ApplicationEventPublisher events;
+    public record Participant(String email,String username,String avatarUrl,Boolean muted,Boolean cameraEnabled,Boolean sharing) {}
+    public record Room(Long channelId,List<Participant> participants,List<CallService.View> sessions,int capacity,boolean canStream) {}
+    public record Presence(Long channelId,List<Participant> participants) {}
+    public record MediaState(@jakarta.validation.constraints.NotNull Boolean muted,
+                            @jakarta.validation.constraints.NotNull Boolean cameraEnabled,
+                            @jakarta.validation.constraints.NotNull Boolean sharing) {}
+
+    private Participant participant(VoicePresence p,com.chatapp.chatapp_backend.entity.User u) {
+        return new Participant(u.getEmail(),u.getUsername(),u.getAvatarUrl(),p.getMuted(),p.getCameraEnabled(),p.getSharing());
+    }
+    private void changed(Long channelId) {
+        channels.findById(channelId).ifPresent(c->events.publishEvent(new VoicePresenceChangedEvent(c.getServer().getId())));
+    }
+    @Transactional
+    public void media(Long id,String email,MediaState state) {
+        channel(id,email);
+        if(Boolean.TRUE.equals(state.sharing()) || Boolean.TRUE.equals(state.cameraEnabled())) permissions.require(channels.findById(id).orElseThrow().getServer().getId(),email,"STREAM");
+        var own=presences.findById(email).filter(p->p.getChannelId().equals(id) && !p.getSeenAt().isBefore(Instant.now().minusSeconds(45)))
+            .orElseThrow(()->new SecurityException("Entre no canal primeiro"));
+        if(Objects.equals(own.getMuted(),state.muted()) && Objects.equals(own.getCameraEnabled(),state.cameraEnabled()) && Objects.equals(own.getSharing(),state.sharing())) return;
+        own.setMuted(state.muted());own.setCameraEnabled(state.cameraEnabled());own.setSharing(state.sharing());
+        changed(id);
+    }
+
+    @org.springframework.scheduling.annotation.Scheduled(initialDelay=15000,fixedDelay=15000)
+    @Transactional
+    public void expirePresences() {
+        var ids=presences.findBySeenAtBefore(Instant.now().minusSeconds(45)).stream().map(VoicePresence::getChannelId).distinct().sorted().toList();
+        for(var id:ids) channels.findById(id).ifPresent(c->{entityManager.lock(c,LockModeType.PESSIMISTIC_WRITE);live(id);});
+    }
+
+    /** Viewing a room must never join it, renew a heartbeat or expose media signaling. */
+    @Transactional(readOnly=true)
+    public List<Presence> presence(Long serverId,String email) {
+        permissions.requireMember(serverId,email);
+        var voiceChannels=channels.findByServerId(serverId).stream().filter(c->"VOICE".equals(c.getType()) && permissions.canRead(c,email)).toList();
+        if(voiceChannels.isEmpty()) return List.of();
+        var active=presences.findByChannelIdInAndSeenAtAfterOrderByEmail(
+            voiceChannels.stream().map(Channel::getId).toList(),Instant.now().minusSeconds(45));
+        var people=new HashMap<String,com.chatapp.chatapp_backend.entity.User>();
+        if(!active.isEmpty()) for(var u:users.findByEmailIn(active.stream().map(VoicePresence::getEmail).toList()))
+            people.put(u.getEmail(),u);
+        var byChannel=new HashMap<Long,List<Participant>>();
+        for(var p:active) {
+            var person=people.get(p.getEmail());
+            if(person!=null) byChannel.computeIfAbsent(p.getChannelId(),ignored->new ArrayList<>()).add(participant(p,person));
+        }
+        return voiceChannels.stream().map(c->new Presence(c.getId(),byChannel.getOrDefault(c.getId(),List.of()))).toList();
+    }
 
     private Channel channel(Long id,String email) {
         var channel=channels.findById(id).orElseThrow(()->new IllegalArgumentException("Canal inexistente"));
-        permissions.requireMember(channel.getServer().getId(),email);
+        permissions.voice(id,email);
         if(!"VOICE".equals(channel.getType())) throw new IllegalArgumentException("Selecione um canal de chamada");
         entityManager.lock(channel,LockModeType.PESSIMISTIC_WRITE);
         return channel;
@@ -34,6 +83,7 @@ public class VoiceRoomService {
             call.setState("ENDED");call.setOffer(null);call.setAnswer(null);
         }
         presences.delete(presence);
+        changed(presence.getChannelId());
     }
     private List<VoicePresence> live(Long id) {
         var result=new ArrayList<VoicePresence>();
@@ -56,12 +106,29 @@ public class VoiceRoomService {
             if(participants.size()>=6) throw new IllegalArgumentException("Canal cheio: limite de 6 participantes");
             if(calls.active(email).stream().anyMatch(c->!CallRules.expired(c,Instant.now()))) throw new IllegalArgumentException("Encerre a chamada atual primeiro");
             var presence=new VoicePresence();presence.setEmail(email);presence.setChannelId(id);presence.setSeenAt(Instant.now());presences.save(presence);
-            for(var other:participants) {
-                var call=new CallSession();call.setId(UUID.randomUUID().toString());call.setCaller(email);call.setCallee(other.getEmail());
-                call.setChannelId(id);call.setState("CONNECTING");call.setCreatedAt(Instant.now());call.setCallerSeen(call.getCreatedAt());call.setCalleeSeen(call.getCreatedAt());calls.save(call);
-            }
+            for(var other:participants) createLink(id,email,other.getEmail());
+            changed(id);
         }
         return snapshot(id,email);
+    }
+    private void createLink(Long id,String caller,String callee) {
+        var call=new CallSession();
+        call.setId(UUID.randomUUID().toString());call.setCaller(caller);call.setCallee(callee);
+        call.setChannelId(id);call.setState("CONNECTING");call.setCreatedAt(Instant.now());
+        call.setCallerSeen(call.getCreatedAt());call.setCalleeSeen(call.getCreatedAt());calls.save(call);
+    }
+    @Transactional
+    public void reconnect(Long id,String sessionId,String email) {
+        channel(id,email);
+        var call=calls.locked(sessionId).orElseThrow(()->new IllegalArgumentException("Chamada inexistente"));
+        if(!id.equals(call.getChannelId())) throw new SecurityException("Chamada de outro canal");
+        CallRules.participant(call,email);
+        // Both ends may observe failure. Only the first request replaces this link.
+        if(call.terminal()) return;
+        var present=live(id).stream().map(VoicePresence::getEmail).toList();
+        if(!present.contains(call.getCaller()) || !present.contains(call.getCallee())) return;
+        call.setState("ENDED");call.setOffer(null);call.setAnswer(null);
+        createLink(id,call.getCaller(),call.getCallee());
     }
     @Transactional
     public Room snapshot(Long id,String email) {
@@ -71,8 +138,10 @@ public class VoiceRoomService {
         own.setSeenAt(Instant.now());
         var sessions=calls.active(email).stream().filter(c->id.equals(c.getChannelId())).toList();
         for(var call:sessions) {if(call.getCaller().equals(email))call.setCallerSeen(Instant.now());else call.setCalleeSeen(Instant.now());}
-        var contacts=participants.stream().map(p->users.findByEmail(p.getEmail()).orElseThrow()).map(u->new CallService.Contact(u.getEmail(),u.getUsername(),u.getAvatarUrl())).toList();
-        return new Room(id,contacts,sessions.stream().map(CallService::view).toList(),6);
+        var people = new HashMap<String,com.chatapp.chatapp_backend.entity.User>();
+        users.findByEmailIn(participants.stream().map(VoicePresence::getEmail).toList()).forEach(u -> people.put(u.getEmail(),u));
+        var contacts=participants.stream().map(p->participant(p,Objects.requireNonNull(people.get(p.getEmail())))).toList();
+        return new Room(id,contacts,sessions.stream().map(CallService::view).toList(),6,permissions.has(channels.findById(id).orElseThrow().getServer().getId(),email,"STREAM"));
     }
     @Transactional
     public void leave(Long id,String email) {

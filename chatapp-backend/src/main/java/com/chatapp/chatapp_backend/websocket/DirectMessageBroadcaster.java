@@ -36,7 +36,8 @@ public class DirectMessageBroadcaster {
     }
 
     public void deliver(DirectMessage message) {
-        messaging.convertAndSendToUser(message.getSenderEmail(), QUEUE, message);
-        messaging.convertAndSendToUser(message.getRecipientEmail(), QUEUE, message);
+        String queue = message.getEditedAt() == null ? QUEUE : QUEUE + "-edits";
+        messaging.convertAndSendToUser(message.getSenderEmail(), queue, message);
+        messaging.convertAndSendToUser(message.getRecipientEmail(), queue, message);
     }
 }
