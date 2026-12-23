@@ -57,6 +57,9 @@ class MainActivity : ComponentActivity() {
             val appTheme = com.samuschat.ui.theme.rememberAppTheme()
             SamusChatTheme(appTheme) {
                 Surface(Modifier.fillMaxSize().background(RailBackground).systemBarsPadding()) {
+                    Column(Modifier.fillMaxSize()) {
+                    com.samuschat.updates.UpdateNotice(app.updates)
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
                     var loaded by remember { mutableStateOf(false) }
                     var session by remember { mutableStateOf<Session?>(null) }
                     val target by notificationTarget.collectAsState()
@@ -99,6 +102,8 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         }
+                    }
+                    }
                     }
                 }
             }
