@@ -4,9 +4,10 @@ import { execFileSync } from 'node:child_process';
 
 const base = process.env.PUBLIC_BASE_URL ?? 'https://localhost:18443';
 assert.equal(new URL(base).protocol, 'https:', 'Production smoke must use HTTPS');
-const compose = (...args) => execFileSync('docker', ['compose',
+const composeArgs = ['compose',
   ...(process.env.SMOKE_ENV_FILE ? ['--env-file', process.env.SMOKE_ENV_FILE] : []),
-  '-f', 'docker-compose.prod.yml', ...(process.env.SMOKE_COMPOSE_OVERRIDE ? ['-f', process.env.SMOKE_COMPOSE_OVERRIDE] : []), ...args], { encoding: 'utf8' });
+  '-f', 'docker-compose.prod.yml', ...(process.env.SMOKE_COMPOSE_OVERRIDE ? ['-f', process.env.SMOKE_COMPOSE_OVERRIDE] : [])];
+const compose = (...args) => execFileSync('docker', [...composeArgs, ...args], { encoding: 'utf8' });
 async function api(path, data, token) {
   const headers = token ? { Authorization: `Bearer ${token}` } : {};
   const multipart = data instanceof FormData;
@@ -53,7 +54,11 @@ assert.ok(protectedDownload.headers.get('strict-transport-security'));
 const storedName = uploadPath.split('/').at(-1);
 assert.match(storedName, /^[0-9a-f-]{36}\.txt$/);
 for (const backend of ['backend1', 'backend2', 'backend3']) {
-  const content = compose('exec', '-T', backend, 'cat', '/app/uploads/' + storedName);
+  // The trusted proxy downloads from each instance; attachments live in PostgreSQL.
+  // Feed the disposable bearer token over stdin so failures cannot print it in argv.
+  const content = execFileSync('docker', [...composeArgs, 'exec', '-T', 'nginx', 'sh', '-c',
+    'IFS= read -r bearer; exec wget -qO- --header="Authorization: Bearer $bearer" --header="X-Forwarded-Proto: https" "$1"',
+    '--', `http://${backend}:8080${uploadPath}`], { encoding: 'utf8', input: token + '\n' });
   assert.equal(content, 'shared upload', backend);
 }
 await api('/api/auth/logout', {}, token);

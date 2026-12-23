@@ -1,17 +1,13 @@
-# Android — SamusChat 1.6.2 beta
+# Android — SamusChat 1.6.3 beta
 
-[Baixar a versão mais recente](https://github.com/Samucau1/SamusChat/releases/download/v1.6.2-beta/SamusChat-1.6.2-beta.apk)
+[Baixar APK](https://github.com/Samucau1/SamusChat/releases/download/v1.6.3-beta/SamusChat-1.6.3-beta.apk)
 
-Instale por cima da versão existente, sem desinstalar. Pacote `com.samuschat`, versionCode 19, mesma assinatura da versão anterior.
+Instale por cima, sem desinstalar. Pacote `com.samuschat`, versionCode 20, mesma assinatura da versão anterior.
 
-Esta versão inclui a verificação automática de atualizações e o botão **Verificar atualizações** no perfil. Para as versões futuras, o app avisa, baixa após seu toque e abre a confirmação de instalação do Android. Quem usa uma versão anterior precisa instalar a 1.6.2 uma vez para receber esse mecanismo.
+As abas Pessoal, Comunidades e Workplace agora seguem o modelo de abas discretas. Use Recolher/Mostrar espaços para esconder e reabrir o grupo. A preferência fica salva por conta neste aparelho. O perfil continua acessível. Workplace aparece para quem participa de uma equipe, incluindo o dono.
 
-Os espaços Pessoal, Comunidades e Trabalho e os cinco novos temas continuam disponíveis. A conta, as conversas e as preferências são preservadas.
+Na versão 1.6.2, use a verificação de atualizações no perfil para encontrar esta versão. Quem usa uma versão anterior precisa instalar este APK uma vez para receber o atualizador. A instalação depende de confirmação no Android.
 
-99 testes Android aprovados; build e lint aprovados. A instalação em aparelho físico não foi exercitada nesta rodada.
+101 testes Android aprovados, build aprovado e lint sem erros. Não houve instalação em aparelho físico nesta rodada.
 
-[Como funciona e como publicar atualizações](../../docs/ATUALIZACOES-ANDROID.md)
-
-O catálogo `latest.json` anuncia somente APKs publicados nas releases oficiais deste repositório. `SHA256SUMS.txt` contém os checksums das versões entregues.
-
-[Versão anterior 1.6.1](https://github.com/Samucau1/SamusChat/releases/tag/v1.6.1-beta)
+[Navegação Workplace](../../docs/WORKPLACE-NAVEGACAO.md) · [Atualizações](../../docs/ATUALIZACOES-ANDROID.md)
